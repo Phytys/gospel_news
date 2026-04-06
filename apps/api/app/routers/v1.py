@@ -114,10 +114,10 @@ async def api_daily(
             raise HTTPException(status_code=400, detail="Invalid date YYYY-MM-DD")
     entry = await get_daily(session, entry_date=digest_date)
     if not entry:
-        # Close the "midnight gap": create today or "tomorrow" (editorial) on first read so the new day appears
-        # as soon as someone opens Daily, without waiting only on the worker cron.
+        # Close the "midnight gap": on first read, generate if the requested date is within one day of editorial
+        # "today" either way (local calendar vs server TZ often differs by ±1).
         et = editorial_today()
-        if digest_date == et or digest_date == et + timedelta(days=1):
+        if et - timedelta(days=1) <= digest_date <= et + timedelta(days=1):
             try:
                 await generate_daily_for_date(session, digest_date)
                 logger.info("api_daily: generated missing daily for %s on demand", digest_date)
