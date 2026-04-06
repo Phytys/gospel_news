@@ -82,8 +82,11 @@ export default function Home() {
       {tab === "ask" && (
         <section className="space-y-6">
           <p className="text-sm text-muted leading-relaxed">
-            Write anything — a single word, a question, a journal entry, a fear. The app finds Gospel passages and a
-            Thomas saying that resonate with what you wrote, then reflects on them together.
+            Write anything — a single word, a question, a journal entry, a fear. When you press{" "}
+            <strong className="text-ink font-normal">Resonate</strong>, the server searches the Gospels and the Gospel
+            of Thomas <em>by meaning</em> (not keywords), picks the closest passages, then writes reflections. That
+            usually takes <strong className="text-ink font-normal">about half a minute to a minute</strong> — the page
+            is not stuck.
           </p>
 
           <label className="block">
@@ -103,14 +106,35 @@ export default function Home() {
             </span>
           </label>
 
-          <button
-            type="button"
-            disabled={!input.trim() || overLimit || askM.isPending}
-            onClick={() => askM.mutate()}
-            className="rounded bg-accent px-6 py-2.5 sm:py-2 text-sm text-paper disabled:opacity-40 w-full sm:w-auto"
-          >
-            {askM.isPending ? "Listening…" : "Resonate"}
-          </button>
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
+            <button
+              type="button"
+              disabled={!input.trim() || overLimit || askM.isPending}
+              onClick={() => askM.mutate()}
+              className="rounded bg-accent px-6 py-2.5 sm:py-2 text-sm text-paper disabled:opacity-40 w-full sm:w-auto"
+            >
+              {askM.isPending ? "Searching & reflecting…" : "Resonate"}
+            </button>
+            {!askM.isPending && (
+              <p className="text-xs text-muted/90 leading-relaxed sm:max-w-md">
+                First we match your text to scripture; then the model responds. Stay on this tab until it finishes.
+              </p>
+            )}
+          </div>
+
+          {askM.isPending && (
+            <div
+              className="rounded-lg border border-accent/25 bg-accent/5 px-4 py-3 text-sm text-muted leading-relaxed motion-safe:animate-pulse"
+              role="status"
+              aria-live="polite"
+            >
+              <p className="text-ink/90 font-medium font-sans">Looking for passages that fit what you shared…</p>
+              <p className="mt-2">
+                Comparing your words to embedded Gospels and Thomas sayings, then drafting the commentary. Typical wait:{" "}
+                <span className="text-ink/80">30–90 seconds</span>. Closing the tab will cancel the result.
+              </p>
+            </div>
+          )}
 
           {askM.isError && (
             <p className="text-sm text-red-800 leading-relaxed">
