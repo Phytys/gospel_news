@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     openrouter_embed_dimensions: int = Field(default=1536, alias="OPENROUTER_EMBED_DIMENSIONS")
 
     embedding_version: str = Field(default="v1", alias="EMBEDDING_VERSION")
-    prompt_version: str = Field(default="v1", alias="PROMPT_VERSION")
+    prompt_version: str = Field(default="v3", alias="PROMPT_VERSION")
 
     ask_max_input_chars: int = Field(default=4000, alias="ASK_MAX_INPUT_CHARS")
     ask_canonical_candidates: int = Field(default=12, alias="ASK_CANONICAL_CANDIDATES")

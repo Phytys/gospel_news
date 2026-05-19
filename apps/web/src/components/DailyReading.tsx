@@ -24,7 +24,7 @@ function shareText(data: DailyEntry): string {
     lines.push("");
   }
   if (data.reflection_questions_ai_assisted?.length) {
-    lines.push("Questions to sit with:");
+    lines.push("Gentle questions:");
     data.reflection_questions_ai_assisted.forEach((q) => lines.push(`  • ${q}`));
   }
   return lines.join("\n");
@@ -89,12 +89,6 @@ export function DailyReading({ data }: { data: DailyEntry }) {
           </p>
         </div>
 
-        {data.why_matched_ai_assisted && (
-          <div>
-            <h4 className="text-xs uppercase tracking-widest text-muted">Why these two readings together</h4>
-            <p className="mt-2 leading-relaxed text-sm">{data.why_matched_ai_assisted}</p>
-          </div>
-        )}
         {data.plain_reading_ai_assisted && (
           <div>
             <h4 className="text-xs uppercase tracking-widest text-muted">This Gospel passage and the theme</h4>
@@ -105,6 +99,12 @@ export function DailyReading({ data }: { data: DailyEntry }) {
           <div>
             <h4 className="text-xs uppercase tracking-widest text-muted">This Thomas saying and the theme</h4>
             <p className="mt-2 leading-relaxed text-sm">{data.deeper_reading_ai_assisted}</p>
+          </div>
+        )}
+        {data.why_matched_ai_assisted && (
+          <div>
+            <h4 className="text-xs uppercase tracking-widest text-muted">Why these two readings together</h4>
+            <p className="mt-2 leading-relaxed text-sm">{data.why_matched_ai_assisted}</p>
           </div>
         )}
         <div>
@@ -119,7 +119,7 @@ export function DailyReading({ data }: { data: DailyEntry }) {
         )}
         {data.reflection_questions_ai_assisted && data.reflection_questions_ai_assisted.length > 0 && (
           <div>
-            <h4 className="text-xs uppercase tracking-widest text-muted">Questions to sit with</h4>
+            <h4 className="text-xs uppercase tracking-widest text-muted">Gentle questions</h4>
             <ul className="mt-2 list-disc pl-5 space-y-2 text-sm">
               {data.reflection_questions_ai_assisted.map((q: string) => (
                 <li key={q}>{q}</li>
