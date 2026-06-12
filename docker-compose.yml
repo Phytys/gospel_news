@@ -8,8 +8,11 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      # Host 5432 is often taken by a local Postgres; override with POSTGRES_PUBLISH_PORT in .env
-      - "${POSTGRES_PUBLISH_PORT:-5433}:5432"
+      # Host 5432 is often taken by a local Postgres; override with POSTGRES_PUBLISH_PORT in .env.
+      # Bound to 127.0.0.1: Docker publishes via the FORWARD chain and bypasses UFW, so a
+      # bare "5433:5432" exposes Postgres to the public internet on a shared VPS. The app
+      # reaches the DB over the internal Docker network (@db:5432), not this host port.
+      - "127.0.0.1:${POSTGRES_PUBLISH_PORT:-5433}:5432"
     restart: unless-stopped
 
   api:
@@ -21,8 +24,10 @@ services:
     depends_on:
       - db
     ports:
-      # On hosts where 8000 is taken (e.g. another app), set API_PUBLISH_PORT=8010 in .env
-      - "${API_PUBLISH_PORT:-8000}:8000"
+      # On hosts where 8000 is taken (e.g. another app), set API_PUBLISH_PORT=8010 in .env.
+      # Bound to 127.0.0.1 so the API is reachable only via the nginx reverse proxy, never
+      # directly from the internet (Docker bypasses UFW for published ports).
+      - "127.0.0.1:${API_PUBLISH_PORT:-8000}:8000"
     restart: unless-stopped
 
   worker:
@@ -45,7 +50,9 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
     ports:
-      - "3000:3000"
+      # Bound to 127.0.0.1 so the web app is served only through nginx (HTTPS), not exposed
+      # directly on plain HTTP. Docker bypasses UFW for published ports.
+      - "127.0.0.1:3000:3000"
     depends_on:
       - api
     restart: unless-stopped
