@@ -1,20 +1,16 @@
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
 
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
-ENV PYTHONPATH=/app
-
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app \
+    OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMBA_NUM_THREADS=1
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential libxml2-dev libxslt1-dev zlib1g-dev libffi-dev curl \
-    && rm -rf /var/lib/apt/lists/*
+COPY apps/api/requirements.runtime.lock ./
+RUN python -m pip install --no-cache-dir --disable-pip-version-check --require-hashes \
+    --only-binary=:all: -r requirements.runtime.lock && python -m pip check
 
-COPY apps/api/requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r /app/requirements.txt
-
-COPY apps/api/app /app/app
-COPY apps/api/config /app/config
-COPY apps/worker/main.py /app/worker_main.py
-
+COPY apps/api/app ./app
+COPY apps/api/config ./config
+COPY apps/worker/main.py ./worker_main.py
+RUN chmod -R a+rX /app
+USER 10002:10002
 CMD ["python", "/app/worker_main.py"]
