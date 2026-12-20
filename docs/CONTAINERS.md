@@ -23,7 +23,14 @@ local_docker info --format '{{.ServerVersion}}'
 local_docker build -f apps/api/Dockerfile -t gospel-lens-api:local .
 local_docker build -f apps/worker/Dockerfile -t gospel-lens-worker:local .
 local_docker build -f apps/web/Dockerfile -t gospel-lens-web:local apps/web
+local_docker build -f apps/db/Dockerfile -t gospel-lens-db:local apps/db
+DB_IMAGE="$(local_docker image inspect --format '{{.Id}}' gospel-lens-db:local)"
+printf '%s\n' "$DB_IMAGE"
 ```
+
+[Compose](../docker-compose.yml) pins the full local database image ID. Its `pull_policy: never` requires the exact preloaded artifact. This ID identifies a platform-specific image configuration and differs from a registry manifest digest. Only the build instructions and test evidence are in Git. No database image was published. A rebuild may have a different ID even with the same parents.
+
+When testing a replacement, set the literal `db.image` in a disposable checkout to the new full ID. Do not start the stack. Run the [restore drill](CANDIDATE.md#backup-and-restore-drill) with that same `DB_IMAGE` and scan all four local images. Keep the candidate pin, reviewed scan and restore report together. The evidence tests reject mismatches. Recheck the approved artifacts and loaded IDs independently before any future switch. Never use a tag as a fallback.
 
 In an environment with an intercepting package proxy, trust the approved proxy certificate only during dependency installation. Use a temporary Dockerfile copy and BuildKit secret mount for the certificate. Keep TLS verification enabled. Never copy a certificate bundle, token, local environment or private input into a build context. The web build must use the same origin for API calls.
 
@@ -38,18 +45,30 @@ For intentional dependency updates, edit the corresponding `.in` files in `apps/
 
 ## Image scan
 
-The [local image inventory](evidence/images.json) records the exact Linux amd64 image IDs, scanner version, advisory database and package matches. These IDs identify the locally scanned filesystems. A rebuild, new platform or different artifact requires a fresh scan. The builds used a temporary CA mount for dependency installation. Web removes the install tools in its final stage. Its High matches dropped from 50 to 28.
+**Review required.** Grype 0.124.0 scanned all four Linux amd64 filesystems using the same advisory database as the [previous scan](https://github.com/Phytys/gospel_news/blob/8bc400093907e21ec98bb0802dc48da511edbc62/docs/evidence/images.json), built on 2026-12-20 at 06:18 UTC. The [new inventory](evidence/images.json) records the exact image IDs, scanner details and package matches. Across the four images, distinct Critical advisory IDs fell from 4 to 3 and distinct High IDs fell from 40 to 32. All remaining matches at these severities involve Debian packages. Grype lists no fixes for them in this snapshot. No finding was suppressed.
 
-| Image | Critical matches | High matches | High matches with fixes listed |
+| Image | Critical matches before → after | High matches before → after | High matches with fixes before → after |
 |---|---:|---:|---:|
-| API | 2 | 61 | 0 |
-| Worker | 2 | 61 | 0 |
-| Web | 4 | 28 | 0 |
-| PostgreSQL with pgvector | 9 | 115 | 10 |
+| API | 2 → 2 | 61 → 61 | 0 → 0 |
+| Worker | 2 → 2 | 61 → 61 | 0 → 0 |
+| Web | 4 → 2 | 28 → 60 | 0 → 0 |
+| PostgreSQL with pgvector | 9 → 9 | 115 → 105 | 10 → 0 |
 
-Each row counts package and advisory pairs. Several packages can share an advisory. All High and Critical findings are in Debian packages. Grype listed no Critical fixes. Review supported base images and the installed glibc and login packages in the database image before selecting a compatible patched digest. Verify PostgreSQL 16, pgvector, ownership, restoration and the entire test suite again for any replacement. A match does not establish that the app exposes a vulnerability.
+Rows count package and advisory pairs. One advisory can appear on multiple packages in several images. The total High pair count **increased from 265 to 287**. Neither count measures exploitability. Keep the release blocked pending review of the remaining exposure and an up-to-date rescan of the actual release artifacts.
 
-Use the local engine function and fresh build tags above. Preload the exact pinned database image and a verified Grype binary and advisory database separately. Allow room for the unpacked advisory database and an exported image. Run off-host, separately from the restore drill.
+### Base image decisions
+
+- **PostgreSQL.** The current pgvector PG16 image still carried the older packages. The [database build](../apps/db/Dockerfile) keeps its pgvector 1.0.0 files and license, with the [updated official PostgreSQL 16 Trixie runtime](https://github.com/docker-library/repo-info/blob/6971bfc5fea02330982498b80526d8a823a09940/repos/postgres/remote/16.md). Both parents are pinned by digest. The offline copy requires identical PostgreSQL package versions, UID/GID 999, the PG16 data path and the expected extension version. The build checks the [glibc update](https://security-tracker.debian.org/tracker/DSA-6693-1) on libc6, libc-bin, libc-l10n and locales, and the [shadow update](https://security-tracker.debian.org/tracker/DSA-6714-1) on login.defs and passwd. The installed versions were `2.41-12+deb13u6` and `1:4.17.5-0+deb13u1` respectively. The [synthetic restore](evidence/restore.json) used this exact build with PostgreSQL 16.16. Existing volumes were never attached.
+- **Web.** Keep Node 24.24.0 and move the [build and runtime](../apps/web/Dockerfile) from Bookworm to Trixie for the [glibc Critical fix](https://security-tracker.debian.org/tracker/CVE-2026-5450) and a common Debian 13 base. The web image lost six High IDs but gained four in the util-linux family and six in SQLite, increasing unique web High IDs from 16 to 20. These ten were already present in the other images. Review the additional web exposure before approval. The standalone runtime still excludes npm and Yarn. Root, static assets and JavaScript returned 200 under UID 1000 with a read-only filesystem. Both browser widths passed with files and Node extracted from the tested image.
+- **API and worker.** Retain the current pinned Python 3.12 Trixie base. The unchanged image IDs were scanned again. The install steps in the application builds used a temporary CA mount. The recorded Dockerfile hashes refer to the checked-in recipes and detect drift. They do not authenticate the build process.
+
+### Outstanding advisories
+
+The two Perl Critical IDs [CVE-2026-151128](https://security-tracker.debian.org/tracker/CVE-2026-151128) and [CVE-2026-151129](https://security-tracker.debian.org/tracker/CVE-2026-151129) appear on all four images. Offline package and file checks found `/usr/share/perl/5.40.1/Module/Load.pm` in the database image only. The other three had `perl-base` with no matching module found under `/usr` or `/opt`. PostgreSQL also contains libxml2 `2.12.7+dfsg+really2.9.14-2.1+deb13u3` with [CVE-2026-6653](https://security-tracker.debian.org/tracker/CVE-2026-6653). Keep the inventory intact. Check vendor updates and actual use of affected functionality before deciding whether any remaining risk is acceptable. No exception has been granted.
+
+### Repeat the scan
+
+Use the local engine function and fresh build tags above. Check the database ID against Compose. Preload a verified Grype binary and advisory database separately. Allow room for the unpacked advisory database and an exported image. Run off-host, separately from the restore drill.
 
 ```bash
 python scripts/scan_images.py \
@@ -62,7 +81,7 @@ The [scanner wrapper](../scripts/scan_images.py) uses the local socket, disables
 
 ## Runtime contract
 
-[Compose](../docker-compose.yml) requires prebuilt `API_IMAGE`, `WORKER_IMAGE` and `WEB_IMAGE` references already available to the verified engine. Review production artifacts by immutable digest before any authorized release. The deployment script is disabled. See [the environment example](../.env.example) for names only.
+[Compose](../docker-compose.yml) requires the exact prebuilt database image plus `API_IMAGE`, `WORKER_IMAGE` and `WEB_IMAGE` references already available to the verified engine. Review production artifacts by immutable digest before any authorized release. The deployment script is disabled. See [the environment example](../.env.example) for names only.
 
 | Service | CPU quota | Memory | PID limit | Access |
 |---|---:|---:|---:|---|
@@ -77,7 +96,7 @@ The requested limits total 2 CPUs, 1,536 MiB and 192 tasks (including threads) f
 
 ## Verification limits
 
-Local image checks used an isolated build with a temporary proxy CA mount. The Python services imported as non-root users with no effective capabilities and a read-only filesystem. The web image served the root page and static assets in a network-isolated container. A separate disposable PostgreSQL check used memory-backed data and no host ports. No Compose project or production data was used.
+Local image checks used an isolated build with a temporary proxy CA mount. The Python services imported as non-root users with no effective capabilities and a read-only filesystem. The web image served the root page and static assets in a network-isolated container. A separate disposable PostgreSQL check used memory-backed data and no host ports. A separate create-only Compose check resolved the exact database ID without starting the container. No production configuration, data, existing project or volume was used.
 
 **Resource enforcement failed verification here.** The local rootless engine reported no cgroup driver. For example, the disposable database requested 0.75 CPU but its cgroup showed the entire sandbox quota of 4 CPUs. Docker configuration values alone do not prove isolation. Repeat the strict [local rehearsal](../scripts/test_isolation.py) on an engine with delegated CPU, memory and PID controllers. Any fixture-only run is limited to functional evidence.
 

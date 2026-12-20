@@ -10,14 +10,20 @@
     },
     "binary_sha256": "57c793f2f08a564bee4d7f89744a799e94018e66eb1d9c4d140b39419ddddcc0"
   },
-  "compose_db_reference": "pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30",
+  "compose_db_reference": "sha256:63570d42c0a733ec3543945e1dc9a047a430d9825fa93559ce0c48b97def635f",
+  "checkout_dockerfile_sha256": {
+    "api": "94adcc02e64e39c33a230765aaa346d0d557a4710320511ed445ca2e54136bf3",
+    "worker": "75832a1893a440d326ecf0d67fd8a8da6671550b103701405c4e5108dc28bba9",
+    "web": "63291e31ca8f76b6131332825a562a0e4f218e4dd0debd5c5649943b52b58359",
+    "db": "0e660b926bb02392c629863ee461dcc92141447474b675978817d6eadfab4c72"
+  },
   "review_required": true,
   "images": {
     "api": {
       "image_id": "sha256:f03569646a431e5de8b512e1d681bf893880089053210e408df6535da6da98fb",
       "platform": "linux/amd64",
       "distribution": "debian 13.8",
-      "scanned_at": "2026-12-20T15:13:33.754160833+01:00",
+      "scanned_at": "2026-12-20T15:55:34.268396901+01:00",
       "matches": {
         "Critical": 2,
         "High": 61,
@@ -306,7 +312,7 @@
       "image_id": "sha256:8d9a985eaf530cd4fc0a7a5476e1f4eaa3888ea4cb2ba1bc97f862d643b5c962",
       "platform": "linux/amd64",
       "distribution": "debian 13.8",
-      "scanned_at": "2026-12-20T15:13:41.537804047+01:00",
+      "scanned_at": "2026-12-20T15:55:41.018758194+01:00",
       "matches": {
         "Critical": 2,
         "High": 61,
@@ -592,16 +598,16 @@
       ]
     },
     "web": {
-      "image_id": "sha256:166b8d341b6d0dfb0fd9da1dfd54feb9cc58982df33810a6183a2b042dcdd8ed",
+      "image_id": "sha256:4502de585db6543f03bf319a69eaf2fea626fa5b5bfcb9531f8c11fce70c1e05",
       "platform": "linux/amd64",
-      "distribution": "debian 12.15",
-      "scanned_at": "2026-12-20T15:13:51.892447879+01:00",
+      "distribution": "debian 13.8",
+      "scanned_at": "2026-12-20T15:55:51.64885413+01:00",
       "matches": {
-        "Critical": 4,
-        "High": 28,
-        "Low": 20,
-        "Medium": 77,
-        "Negligible": 68
+        "Critical": 2,
+        "High": 60,
+        "Low": 11,
+        "Medium": 57,
+        "Negligible": 53
       },
       "matches_with_fixes": {
         "Critical": 0,
@@ -609,8 +615,21 @@
       },
       "review": [
         {
-          "package": "deb:gcc-12-base",
-          "installed": "12.2.0-14+deb12u1",
+          "package": "deb:bsdutils",
+          "installed": "1:2.41.5-0+deb13u1",
+          "severity": "High",
+          "fix": "wont-fix",
+          "fixed_in": [],
+          "advisories": [
+            "CVE-2026-76642",
+            "CVE-2026-78408",
+            "CVE-2026-78409",
+            "CVE-2026-78410"
+          ]
+        },
+        {
+          "package": "deb:gcc-14-base",
+          "installed": "14.2.0-19",
           "severity": "High",
           "fix": "wont-fix",
           "fixed_in": [],
@@ -620,18 +639,8 @@
           ]
         },
         {
-          "package": "deb:gzip",
-          "installed": "1.12-1",
-          "severity": "High",
-          "fix": "wont-fix",
-          "fixed_in": [],
-          "advisories": [
-            "CVE-2026-41992"
-          ]
-        },
-        {
           "package": "deb:libacl1",
-          "installed": "2.3.1-3",
+          "installed": "2.3.2-2+b1",
           "severity": "High",
           "fix": "wont-fix",
           "fixed_in": [],
@@ -641,87 +650,108 @@
           ]
         },
         {
-          "package": "deb:libc-bin",
-          "installed": "2.36-9+deb12u15",
-          "severity": "Critical",
+          "package": "deb:libblkid1",
+          "installed": "2.41.5-0+deb13u1",
+          "severity": "High",
           "fix": "wont-fix",
           "fixed_in": [],
           "advisories": [
-            "CVE-2026-5450"
+            "CVE-2026-76642",
+            "CVE-2026-78408",
+            "CVE-2026-78409",
+            "CVE-2026-78410"
           ]
         },
         {
           "package": "deb:libc-bin",
-          "installed": "2.36-9+deb12u15",
+          "installed": "2.41-12+deb13u6",
           "severity": "High",
-          "fix": "not-fixed",
+          "fix": "wont-fix",
           "fixed_in": [],
           "advisories": [
             "CVE-2026-146837",
-            "CVE-2026-146838",
-            "CVE-2026-84243"
-          ]
-        },
-        {
-          "package": "deb:libc-bin",
-          "installed": "2.36-9+deb12u15",
-          "severity": "High",
-          "fix": "wont-fix",
-          "fixed_in": [],
-          "advisories": [
-            "CVE-2026-19499",
-            "CVE-2026-5435",
-            "CVE-2026-5928"
+            "CVE-2026-146838"
           ]
         },
         {
           "package": "deb:libc6",
-          "installed": "2.36-9+deb12u15",
-          "severity": "Critical",
-          "fix": "wont-fix",
-          "fixed_in": [],
-          "advisories": [
-            "CVE-2026-5450"
-          ]
-        },
-        {
-          "package": "deb:libc6",
-          "installed": "2.36-9+deb12u15",
+          "installed": "2.41-12+deb13u6",
           "severity": "High",
-          "fix": "not-fixed",
+          "fix": "wont-fix",
           "fixed_in": [],
           "advisories": [
             "CVE-2026-146837",
-            "CVE-2026-146838",
-            "CVE-2026-84243"
-          ]
-        },
-        {
-          "package": "deb:libc6",
-          "installed": "2.36-9+deb12u15",
-          "severity": "High",
-          "fix": "wont-fix",
-          "fixed_in": [],
-          "advisories": [
-            "CVE-2026-19499",
-            "CVE-2026-5435",
-            "CVE-2026-5928"
+            "CVE-2026-146838"
           ]
         },
         {
           "package": "deb:libgcc-s1",
-          "installed": "12.2.0-14+deb12u1",
+          "installed": "14.2.0-19",
           "severity": "High",
           "fix": "wont-fix",
           "fixed_in": [],
           "advisories": [
             "CVE-2026-102010",
             "CVE-2026-95619"
+          ]
+        },
+        {
+          "package": "deb:liblastlog2-2",
+          "installed": "2.41.5-0+deb13u1",
+          "severity": "High",
+          "fix": "wont-fix",
+          "fixed_in": [],
+          "advisories": [
+            "CVE-2026-76642",
+            "CVE-2026-78408",
+            "CVE-2026-78409",
+            "CVE-2026-78410"
+          ]
+        },
+        {
+          "package": "deb:libmount1",
+          "installed": "2.41.5-0+deb13u1",
+          "severity": "High",
+          "fix": "wont-fix",
+          "fixed_in": [],
+          "advisories": [
+            "CVE-2026-76642",
+            "CVE-2026-78408",
+            "CVE-2026-78409",
+            "CVE-2026-78410"
+          ]
+        },
+        {
+          "package": "deb:libsmartcols1",
+          "installed": "2.41.5-0+deb13u1",
+          "severity": "High",
+          "fix": "wont-fix",
+          "fixed_in": [],
+          "advisories": [
+            "CVE-2026-76642",
+            "CVE-2026-78408",
+            "CVE-2026-78409",
+            "CVE-2026-78410"
+          ]
+        },
+        {
+          "package": "deb:libsqlite3-0",
+          "installed": "3.46.1-7+deb13u2",
+          "severity": "High",
+          "fix": "wont-fix",
+          "fixed_in": [],
+          "advisories": [
+            "CVE-2026-119373",
+            "CVE-2026-119374",
+            "CVE-2026-119379",
+            "CVE-2026-119586",
+            "CVE-2026-154739",
+            "CVE-2026-154740"
           ]
         },
         {
           "package": "deb:libstdc++6",
-          "installed": "12.2.0-14+deb12u1",
+          "installed": "14.2.0-19",
           "severity": "High",
           "fix": "wont-fix",
           "fixed_in": [],
@@ -731,18 +761,8 @@
           ]
         },
         {
-          "package": "deb:libtasn1-6",
-          "installed": "4.19.0-2+deb12u1",
-          "severity": "High",
-          "fix": "wont-fix",
-          "fixed_in": [],
-          "advisories": [
-            "CVE-2025-13151"
-          ]
-        },
-        {
           "package": "deb:libtinfo6",
-          "installed": "6.4-4",
+          "installed": "6.5+20250216-2",
           "severity": "High",
           "fix": "wont-fix",
           "fixed_in": [],
@@ -751,8 +771,47 @@
           ]
         },
         {
+          "package": "deb:libuuid1",
+          "installed": "2.41.5-0+deb13u1",
+          "severity": "High",
+          "fix": "wont-fix",
+          "fixed_in": [],
+          "advisories": [
+            "CVE-2026-76642",
+            "CVE-2026-78408",
+            "CVE-2026-78409",
+            "CVE-2026-78410"
+          ]
+        },
+        {
+          "package": "deb:login",
+          "installed": "1:4.16.0-2+really2.41.5-0+deb13u1",
+          "severity": "High",
+          "fix": "wont-fix",
+          "fixed_in": [],
+          "advisories": [
+            "CVE-2026-76642",
+            "CVE-2026-78408",
+            "CVE-2026-78409",
+            "CVE-2026-78410"
+          ]
+        },
+        {
+          "package": "deb:mount",
+          "installed": "2.41.5-0+deb13u1",
+          "severity": "High",
+          "fix": "wont-fix",
+          "fixed_in": [],
+          "advisories": [
+            "CVE-2026-76642",
+            "CVE-2026-78408",
+            "CVE-2026-78409",
+            "CVE-2026-78410"
+          ]
+        },
+        {
           "package": "deb:ncurses-base",
-          "installed": "6.4-4",
+          "installed": "6.5+20250216-2",
           "severity": "High",
           "fix": "wont-fix",
           "fixed_in": [],
@@ -762,7 +821,7 @@
         },
         {
           "package": "deb:ncurses-bin",
-          "installed": "6.4-4",
+          "installed": "6.5+20250216-2",
           "severity": "High",
           "fix": "wont-fix",
           "fixed_in": [],
@@ -772,7 +831,7 @@
         },
         {
           "package": "deb:perl-base",
-          "installed": "5.36.0-7+deb12u4",
+          "installed": "5.40.1-6+deb13u1",
           "severity": "Critical",
           "fix": "not-fixed",
           "fixed_in": [],
@@ -783,7 +842,7 @@
         },
         {
           "package": "deb:perl-base",
-          "installed": "5.36.0-7+deb12u4",
+          "installed": "5.40.1-6+deb13u1",
           "severity": "High",
           "fix": "not-fixed",
           "fixed_in": [],
@@ -793,7 +852,7 @@
         },
         {
           "package": "deb:perl-base",
-          "installed": "5.36.0-7+deb12u4",
+          "installed": "5.40.1-6+deb13u1",
           "severity": "High",
           "fix": "wont-fix",
           "fixed_in": [],
@@ -801,24 +860,37 @@
             "CVE-2026-82560",
             "CVE-2026-9538"
           ]
+        },
+        {
+          "package": "deb:util-linux",
+          "installed": "2.41.5-0+deb13u1",
+          "severity": "High",
+          "fix": "wont-fix",
+          "fixed_in": [],
+          "advisories": [
+            "CVE-2026-76642",
+            "CVE-2026-78408",
+            "CVE-2026-78409",
+            "CVE-2026-78410"
+          ]
         }
       ]
     },
     "db": {
-      "image_id": "sha256:a4e776abbb1b6d9372c661610c6ed8faac9a8f15aa5858e77271b2dcd900950f",
+      "image_id": "sha256:63570d42c0a733ec3543945e1dc9a047a430d9825fa93559ce0c48b97def635f",
       "platform": "linux/amd64",
       "distribution": "debian 13.8",
-      "scanned_at": "2026-12-20T15:14:08.576019155+01:00",
+      "scanned_at": "2026-12-20T15:56:05.878162236+01:00",
       "matches": {
         "Critical": 9,
-        "High": 115,
-        "Low": 43,
-        "Medium": 140,
+        "High": 105,
+        "Low": 33,
+        "Medium": 122,
         "Negligible": 118
       },
       "matches_with_fixes": {
         "Critical": 0,
-        "High": 10
+        "High": 0
       },
       "review": [
         {
@@ -941,20 +1013,7 @@
         },
         {
           "package": "deb:libc-bin",
-          "installed": "2.41-12+deb13u5",
-          "severity": "High",
-          "fix": "fixed",
-          "fixed_in": [
-            "2.41-12+deb13u6"
-          ],
-          "advisories": [
-            "CVE-2026-136270",
-            "CVE-2026-84243"
-          ]
-        },
-        {
-          "package": "deb:libc-bin",
-          "installed": "2.41-12+deb13u5",
+          "installed": "2.41-12+deb13u6",
           "severity": "High",
           "fix": "wont-fix",
           "fixed_in": [],
@@ -965,20 +1024,7 @@
         },
         {
           "package": "deb:libc-l10n",
-          "installed": "2.41-12+deb13u5",
-          "severity": "High",
-          "fix": "fixed",
-          "fixed_in": [
-            "2.41-12+deb13u6"
-          ],
-          "advisories": [
-            "CVE-2026-136270",
-            "CVE-2026-84243"
-          ]
-        },
-        {
-          "package": "deb:libc-l10n",
-          "installed": "2.41-12+deb13u5",
+          "installed": "2.41-12+deb13u6",
           "severity": "High",
           "fix": "wont-fix",
           "fixed_in": [],
@@ -989,20 +1035,7 @@
         },
         {
           "package": "deb:libc6",
-          "installed": "2.41-12+deb13u5",
-          "severity": "High",
-          "fix": "fixed",
-          "fixed_in": [
-            "2.41-12+deb13u6"
-          ],
-          "advisories": [
-            "CVE-2026-136270",
-            "CVE-2026-84243"
-          ]
-        },
-        {
-          "package": "deb:libc6",
-          "installed": "2.41-12+deb13u5",
+          "installed": "2.41-12+deb13u6",
           "severity": "High",
           "fix": "wont-fix",
           "fixed_in": [],
@@ -1287,20 +1320,7 @@
         },
         {
           "package": "deb:locales",
-          "installed": "2.41-12+deb13u5",
-          "severity": "High",
-          "fix": "fixed",
-          "fixed_in": [
-            "2.41-12+deb13u6"
-          ],
-          "advisories": [
-            "CVE-2026-136270",
-            "CVE-2026-84243"
-          ]
-        },
-        {
-          "package": "deb:locales",
-          "installed": "2.41-12+deb13u5",
+          "installed": "2.41-12+deb13u6",
           "severity": "High",
           "fix": "wont-fix",
           "fixed_in": [],
@@ -1320,18 +1340,6 @@
             "CVE-2026-78408",
             "CVE-2026-78409",
             "CVE-2026-78410"
-          ]
-        },
-        {
-          "package": "deb:login.defs",
-          "installed": "1:4.17.4-2",
-          "severity": "High",
-          "fix": "fixed",
-          "fixed_in": [
-            "1:4.17.5-0+deb13u1"
-          ],
-          "advisories": [
-            "CVE-2026-150246"
           ]
         },
         {
@@ -1365,18 +1373,6 @@
           "fixed_in": [],
           "advisories": [
             "CVE-2025-69720"
-          ]
-        },
-        {
-          "package": "deb:passwd",
-          "installed": "1:4.17.4-2",
-          "severity": "High",
-          "fix": "fixed",
-          "fixed_in": [
-            "1:4.17.5-0+deb13u1"
-          ],
-          "advisories": [
-            "CVE-2026-150246"
           ]
         },
         {

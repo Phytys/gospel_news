@@ -1,13 +1,13 @@
 """Rehearse a trusted, offline local test against disposable PostgreSQL fixtures.
 
-    python scripts/test_isolation.py -- python -m unittest discover -s tests/integration -v
-    python scripts/test_isolation.py --restore-drill
+    python scripts/test_isolation.py --db-image "$DB_IMAGE" -- python -m unittest discover -s tests/integration -v
+    python scripts/test_isolation.py --db-image "$DB_IMAGE" --restore-drill
 
 --restore-drill runs the fixed integration suite, then pg_dump and pg_restore
 inside separate disposable clusters. The custom-format archive stays in memory.
 No existing database, backup file or destination can be passed in.
 
-Requires asyncpg and the pinned image already on the local engine. The test
+Requires asyncpg and the reviewed prebuilt image ID on the local engine. The test
 process runs directly on the development machine. Keep it offline with
 provider doubles. No application services, host ports or existing DBs are used.
 --fixture-only allows correctness tests on rootless engines without delegated
@@ -36,7 +36,6 @@ import asyncpg
 
 ROOT = Path(__file__).resolve().parents[1]
 SOCKET = Path("/var/run/docker.sock")
-IMAGE = "pgvector/pgvector@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30"
 ROLES = ("gospel_builder", "gospel_api", "gospel_worker")
 LABEL = "app.gospellens.rehearsal"
 PERIOD = 0.1
@@ -65,7 +64,7 @@ def docker(*args, env=None, binary=False, payload=None):
     return result.stdout if binary else result.stdout.strip()
 
 
-def preflight(fixture_only):
+def preflight(fixture_only, image=""):
     forbidden = (*DOCKER_KEYS, "COMPOSE_FILE", "COMPOSE_PROJECT_NAME", "DATABASE_URL",
                  "API_DATABASE_URL", "WORKER_DATABASE_URL", "PGHOST", "PGSERVICE")
     require(not any(os.environ.get(k) for k in forbidden), "Clear inherited Docker/DB settings")
@@ -77,7 +76,9 @@ def preflight(fixture_only):
                 and info.get("CgroupVersion") == "2",
                 "Enforced cgroup v2 CPU, memory and PID limits unavailable. "
                 "Only --fixture-only correctness tests are possible here.")
-    docker("image", "inspect", IMAGE, "--format", "{{.Id}}")
+    require(re.fullmatch(r"sha256:[0-9a-f]{64}", image), "Use the full reviewed local database image ID")
+    require(docker("image", "inspect", image, "--format", "{{.Id}}") == image,
+            "Database image identity mismatch")
     print(f"Engine {info['ServerVersion']}, cgroup driver {info['CgroupDriver']}. "
           f"Requested per DB: 1 CPU, {MEMORY >> 20} MiB, {PIDS} PIDs. "
           f"Candidate budget: {DB_AND_WAL_MIB} MiB DB + WAL, {MAX_CLIENTS} connections. "
@@ -89,7 +90,8 @@ def preflight(fixture_only):
 
 
 class Fixture:
-    def __init__(self, base: Path, run: str, kind: str):
+    def __init__(self, base: Path, run: str, kind: str, image: str):
+        self.image = image
         self.db = f"gospel_{kind}_{run}"
         self.socket = base / kind
         self.password = secrets.token_hex(18)
@@ -121,7 +123,7 @@ class Fixture:
             "--mount", f"type=bind,source={self.socket},target=/var/run/postgresql",
             "--env=POSTGRES_PASSWORD", f"--env=POSTGRES_DB={self.db}",
             "--env=POSTGRES_INITDB_ARGS=--auth-local=scram-sha-256 --auth-host=scram-sha-256",
-            "--entrypoint=/usr/bin/prlimit", IMAGE, "--as=536870912:536870912", "--",
+            "--entrypoint=/usr/bin/prlimit", self.image, "--as=536870912:536870912", "--",
             "taskset", "--cpu-list", str(self.core), "docker-entrypoint.sh", "postgres",
             "-c", "listen_addresses=", "-c", "max_wal_size=128MB", "-c", "min_wal_size=32MB",
             "-c", "max_connections=18", "-c", "shared_buffers=32MB", "-c", "work_mem=2MB",
@@ -146,6 +148,7 @@ class Fixture:
         data = self.inspect()
         cfg, host, state = data["Config"], data["HostConfig"], data["State"]
         mounts = data["Mounts"]
+        require(data["Image"] == self.image, "Unexpected running database image")
         require(state["Running"] and not state["OOMKilled"] and data["RestartCount"] == 0,
                 "Rehearsal database restarted or unavailable")
         require(cfg["User"] == "postgres" and not host["Privileged"] and host["ReadonlyRootfs"]
@@ -193,6 +196,12 @@ async def bootstrap(db, conn, others):
         REVOKE ALL ON SCHEMA public FROM PUBLIC;
         COMMENT ON DATABASE {db.db} IS '{marker}';
     """)
+    db.postgres_version = await conn.fetchval("SHOW server_version")
+    db.vector_version = await conn.fetchval("SELECT extversion FROM pg_extension WHERE extname='vector'")
+    require(db.postgres_version.startswith("16.") and db.vector_version == "1.0.0",
+            "Wrong PostgreSQL or pgvector version")
+    require(await conn.fetchval("SELECT '[1,2]'::vector <-> '[4,6]'::vector") == 5,
+            "Unexpected pgvector distance")
     env = {"CANDIDATE_DATABASE": db.db, "CANDIDATE_MARKER": marker}
     keys = ("DATABASE_URL", "API_DATABASE_URL", "WORKER_DATABASE_URL")
     passwords = {role: secrets.token_hex(18) for role in ROLES}
@@ -358,11 +367,11 @@ async def exercise(command, env, observers, candidate, *, restore=None, metrics=
 
 
 async def run(args):
-    engine = preflight(args.fixture_only)
+    engine = preflight(args.fixture_only, args.db_image)
     with tempfile.TemporaryDirectory(prefix="gl-", dir=args.scratch) as root, ExitStack() as stack:
         base = Path(root).resolve()
         run_id = secrets.token_hex(8)
-        fixtures = [Fixture(base, run_id, kind) for kind in ("candidate", "legacy", "neighbor")]
+        fixtures = [Fixture(base, run_id, kind, args.db_image) for kind in ("candidate", "legacy", "neighbor")]
         for db in fixtures:
             stack.enter_context(db.start())
         async with AsyncExitStack() as clients:
@@ -390,7 +399,8 @@ async def run(args):
                 if key in os.environ:
                     env[key] = str(Path(os.environ[key]).resolve(strict=True))
             command = args.command[1:]
-            report = dict(synthetic=True, fixture_only=args.fixture_only, image=IMAGE,
+            report = dict(synthetic=True, fixture_only=args.fixture_only, image=args.db_image,
+                          postgres=fixtures[0].postgres_version, pgvector=fixtures[0].vector_version,
                           build={}, restore={}, release_ready=False)
             if args.restore_drill:
                 command = [sys.executable, "-m", "unittest", "discover", "-s", "tests/integration",
@@ -402,7 +412,7 @@ async def run(args):
                 # directory or roles. Never restore over the source or a sentinel.
                 folder = base / "restore"
                 folder.mkdir(mode=0o700)
-                target = Fixture(folder, secrets.token_hex(8), "candidate")
+                target = Fixture(folder, secrets.token_hex(8), "candidate", args.db_image)
                 stack.enter_context(target.start())
                 target_conn = await target.ready()
                 clients.push_async_callback(target_conn.close)
@@ -432,6 +442,7 @@ async def run(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db-image", required=True, help="Full approved local image ID, sha256:…")
     parser.add_argument("--fixture-only", action="store_true")
     parser.add_argument("--restore-drill", action="store_true", help="Run the fixed synthetic backup/restore test")
     parser.add_argument("--scratch", type=Path, help="Private temporary parent for Unix sockets")

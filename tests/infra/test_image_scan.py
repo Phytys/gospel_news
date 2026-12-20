@@ -54,8 +54,10 @@ class ImageScanTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             scan.scan_images({service: ID for service in scan.APP_SERVICES})
         compose = (ROOT / "docker-compose.yml").read_text()
-        self.assertIn("@sha256:", scan.db_reference(compose))
-        for bad in (compose + "\n" + compose, compose.replace("@sha256:", "@wrong:")):
+        pin = scan.db_reference(compose)
+        self.assertEqual(scan.image_id(pin), pin)
+        for bad in (compose + "\n" + compose, compose.replace(pin, "sha256:latest"),
+                    compose.replace(pin, "pgvector/pgvector:pg16"), compose.replace("  db:", "  other:")):
             with self.assertRaises(ValueError):
                 scan.db_reference(bad)
 

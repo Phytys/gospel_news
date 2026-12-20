@@ -8,6 +8,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from scripts import test_isolation as runner
 
 
+IMAGE = "sha256:" + "1" * 64
+
+
 class Preflight(unittest.TestCase):
     def test_inherited_settings_rejected_even_for_fixtures(self):
         for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "COMPOSE_FILE", "DATABASE_URL", "PGHOST"):
@@ -30,8 +33,22 @@ class Preflight(unittest.TestCase):
         self.assertEqual(docker.call_count, 1)
         self.assertEqual(docker.call_args.args[0], "info")
 
+    @patch.dict(os.environ, {}, clear=True)
+    @patch.object(runner, "ROOT")
+    @patch.object(runner, "SOCKET")
+    @patch.object(runner, "docker")
+    def test_tag_and_wrong_image_fail_before_container_creation(self, docker, socket, root):
+        root.__truediv__.return_value.exists.return_value = False
+        socket.is_socket.return_value = True
+        docker.side_effect = ["{}", "{}", "sha256:" + "2" * 64]
+        with self.assertRaisesRegex(RuntimeError, "full reviewed"):
+            runner.preflight(True, "db:latest")
+        with self.assertRaisesRegex(RuntimeError, "identity mismatch"):
+            runner.preflight(True, IMAGE)
+        self.assertEqual([call.args[0] for call in docker.call_args_list], ["info", "info", "image"])
+
     def test_reject_foreign_container_on_cleanup(self):
-        fixture = runner.Fixture(Path("/unused"), "fixture", "candidate")
+        fixture = runner.Fixture(Path("/unused"), "fixture", "candidate", IMAGE)
         fixture.id = "123"
         metadata = [{"Id": fixture.id, "Config": {"Labels": {runner.LABEL: "other-run"}}}]
         with patch.object(runner, "docker", return_value=json.dumps(metadata)):
@@ -62,14 +79,14 @@ class Baseline(unittest.IsolatedAsyncioTestCase):
 
 class RestoreDrill(unittest.IsolatedAsyncioTestCase):
     async def test_source_can_never_be_the_restore_target(self):
-        fixture = runner.Fixture(Path("/unused"), "run", "candidate")
+        fixture = runner.Fixture(Path("/unused"), "run", "candidate", IMAGE)
         with patch.object(runner, "docker") as command:
             with self.assertRaisesRegex(RuntimeError, "independent"):
                 await runner.transfer(fixture, fixture, {})
             command.assert_not_called()
 
     async def test_reject_foreign_nonempty_and_nonsynthetic_fixtures(self):
-        fixture = runner.Fixture(Path("/unused"), "run", "candidate")
+        fixture = runner.Fixture(Path("/unused"), "run", "candidate", IMAGE)
         conn = AsyncMock()
         conn.fetchval.return_value = False
         with self.assertRaisesRegex(RuntimeError, "identity"):

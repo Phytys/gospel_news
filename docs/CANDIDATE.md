@@ -15,12 +15,12 @@ If permission to access public sources is available, the optional separate comma
 
 ## Offline rehearsal
 
-Use a clean checkout, Python 3.12 with the [locked dependencies](../apps/api/requirements.txt), a verified local Docker socket and the exact PostgreSQL image in [the harness](../scripts/test_isolation.py) already cached. Leave developer environments, live credentials, Docker overrides and remote contexts out of the run. Set `SNAPSHOTS` to the external directory containing the two inputs.
+Use a clean checkout, Python 3.12 with the [locked dependencies](../apps/api/requirements.txt), a verified local Docker socket and the [reviewed PostgreSQL build](CONTAINERS.md#reproducible-builds-away-from-the-shared-host). Set `DB_IMAGE` to its complete local image ID including `sha256:`. The harness checks that exact ID before and after startup, PostgreSQL 16, pgvector 1.0.0 and a known vector distance. Leave developer environments, live credentials, Docker overrides and remote contexts out of the run. Set `SNAPSHOTS` to the external directory containing the two inputs.
 
 ```bash
 PYTHONPATH=apps/api python -m app.check_thomas --input "$SNAPSHOTS/mattison.html"
 TEST_WEB_PATH="$SNAPSHOTS/web.zip" TEST_THOMAS_PATH="$SNAPSHOTS/mattison.html" \
-  python scripts/test_isolation.py -- python -m unittest discover -s tests/integration -v
+  python scripts/test_isolation.py --db-image "$DB_IMAGE" -- python -m unittest discover -s tests/integration -v
 ```
 
 The default check stops before startup if the engine cannot enforce CPU, memory and process limits. For a **functional test only**, `--fixture-only` before the command separator permits disposable fixtures on an engine without those controllers. It cannot certify resource isolation. Do not run stress tests in that mode. The test process itself runs on the local machine. Use only a trusted test command. Keep UMAP and all builds away from the shared host.
@@ -38,7 +38,7 @@ The [integration test](../tests/integration/test_candidate.py) exercises the fol
 On a verified disposable local engine with the pinned image already present, the following command runs the build and restore checks together. Allow scratch space for four isolated PostgreSQL containers. Run image scans separately.
 
 ```bash
-TEST_WEB_PATH="$SNAPSHOTS/web.zip" TEST_THOMAS_PATH="$SNAPSHOTS/mattison.html" python scripts/test_isolation.py --restore-drill
+TEST_WEB_PATH="$SNAPSHOTS/web.zip" TEST_THOMAS_PATH="$SNAPSHOTS/mattison.html" python scripts/test_isolation.py --db-image "$DB_IMAGE" --restore-drill
 ```
 
 The strict mode stops if CPU, memory and process controls are unavailable. The [recorded run](evidence/restore.json) used `--fixture-only --restore-drill` to test functionality. This command accepts no source database, destination database, backup path or arbitrary child command. It dumps only the synthetic candidate's public schema into memory and restores it in a transaction on a fourth PostgreSQL instance with a fresh identity, extensions and credentials.

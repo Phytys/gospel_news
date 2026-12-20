@@ -35,9 +35,9 @@ def image_id(value):
 
 
 def db_reference(compose):
-    refs = re.findall(r"^ +image: (pgvector/pgvector:pg16@sha256:[0-9a-f]{64})$", compose, re.M)
+    refs = re.findall(r"^  db:\n(?:    [^\n]*\n)*?    image: (sha256:[0-9a-f]{64})$", compose, re.M)
     if len(refs) != 1:
-        raise ValueError("Expected exactly one pinned pgvector image in Compose")
+        raise ValueError("Expected exactly one local database image ID in Compose")
     return refs[0]
 
 
@@ -104,7 +104,7 @@ def scan_images(app_ids):
     images, scanner = {}, None
     with tempfile.TemporaryDirectory() as work:
         env = {
-            "PATH": os.environ["PATH"], "HOME": work, "GOMAXPROCS": "2",
+            "PATH": os.environ["PATH"], "HOME": work, "TMPDIR": work, "GOMAXPROCS": "2",
             "GRYPE_CHECK_FOR_APP_UPDATE": "false", "GRYPE_DB_AUTO_UPDATE": "false",
             "GRYPE_DB_CACHE_DIR": str(db_dir), "GRYPE_EXTERNAL_SOURCES_ENABLE": "false",
             "GRYPE_EXTERNAL_SOURCES_MAVEN_SEARCH_MAVEN_UPSTREAM": "false",
@@ -117,7 +117,7 @@ def scan_images(app_ids):
         archive = Path(work) / "image.tar"
         for service, ref in refs.items():
             local_id = image_id(run(*docker, "inspect", ref, "--format", "{{.Id}}").decode().strip())
-            if (service != "db" and local_id != ref) or (service == "db" and local_id in app_ids.values()):
+            if local_id != ref or (service == "db" and local_id in app_ids.values()):
                 raise ValueError("Unexpected local image ID")
             run(*docker, "save", "-o", archive, local_id)
             scan = json.loads(run(binary, f"docker-archive:{archive}", "-o", "json"))
@@ -132,6 +132,10 @@ def scan_images(app_ids):
                  "No exploitability or release approval is implied.",
         "scanner": {**scanner, "binary_sha256": sha256(binary.read_bytes()).hexdigest()},
         "compose_db_reference": refs["db"],
+        "checkout_dockerfile_sha256": {
+            name: sha256((ROOT / "apps" / name / "Dockerfile").read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+            for name in refs
+        },
         "review_required": any(image["review"] for image in images.values()),
         "images": images,
     }

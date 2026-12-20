@@ -44,7 +44,8 @@ x-runtime: &runtime
 services:
   db:
     <<: *service
-    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+    # Local, scanned image ID, not a registry manifest. Build and repin off-host only.
+    image: sha256:63570d42c0a733ec3543945e1dc9a047a430d9825fa93559ce0c48b97def635f
     user: "999:999"
     cpus: 0.75
     mem_limit: 512m

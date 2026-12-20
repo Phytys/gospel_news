@@ -82,7 +82,9 @@ class ComposeTest(unittest.TestCase):
                 self.assertEqual(service["image"], FIXTURE[name.upper() + "_IMAGE"])
                 self.assertFalse(service.get("volumes"))
             else:
-                self.assertIn("@sha256:", service["image"])
+                evidence = json.loads((ROOT / "docs/evidence/images.json").read_text())
+                self.assertRegex(service["image"], r"^sha256:[0-9a-f]{64}$")
+                self.assertEqual(service["image"], evidence["images"]["db"]["image_id"])
                 self.assertEqual(len(service["volumes"]), 1)
                 mount = service["volumes"][0]
                 self.assertEqual((mount["type"], mount["source"], mount["target"]),
