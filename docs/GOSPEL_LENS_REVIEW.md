@@ -51,16 +51,17 @@ These are reference checks. They do not establish that the translations agree wo
 
 ## How to compare models
 
-The original [Grok 4.1 Fast](https://openrouter.ai/x-ai/grok-4.1-fast) has no available provider on OpenRouter at review time. I chose GPT-5.4 mini as a configurable starting point. Switching languages reuses one bilingual response, which produces more output tokens per submission. Existing deployments need to update `OPENROUTER_CHAT_MODEL` and `PROMPT_VERSION` in their own environment. The embedding model stays unchanged.
+The original [Grok 4.1 Fast](https://openrouter.ai/x-ai/grok-4.1-fast) has no available provider on OpenRouter at review time. The proposed configuration uses GPT-5.6 Terra for personal reflections and archive translations. GPT-5.6 Sol handles new Daily readings, where one generation serves all readers. A bilingual response costs more output tokens than a single-language response, but switching languages reuses it. See [the upgrade instructions](../README.md#upgrading-an-existing-installation) for the two model settings and the single-model option.
 
 | OpenRouter candidate | Input / 1M tokens | Output / 1M tokens | Example request* |
 |---|---:|---:|---:|
 | [GPT-5.4 mini](https://openrouter.ai/openai/gpt-5.4-mini) | $0.75 | $4.50 | $0.00975 |
-| [GPT-5.4](https://openrouter.ai/openai/gpt-5.4) | $2.50 | $15.00 | $0.03250 |
+| [GPT-5.6 Terra](https://openrouter.ai/openai/gpt-5.6-terra) | $2.00 | $12.00 | $0.02600 |
+| [GPT-5.6 Sol](https://openrouter.ai/openai/gpt-5.6-sol) | $5.00 | $30.00 | $0.06500 |
 
 *Illustrative costs assume 4,000 input and 1,500 billable output tokens at listed rates. Actual cost depends on inputs, reasoning tokens, retries and routing. Embeddings are separate. No live quality, latency or cost measurements were made.*
 
-For a fair comparison, freeze the candidates for each case. Use the same version 4 prompt and the same [structured response format](https://openrouter.ai/docs/guides/features/structured-outputs) for both models. Hide the model names and ask a Swedish speaker and an English speaker to read the answers. Include a second run with equivalent English and Swedish queries against retrieval to detect language-specific misses.
+For a fair comparison, freeze the candidates for each case. Use the same version 4 prompt and the same [structured response format](https://openrouter.ai/docs/guides/features/structured-outputs) for all three models. Hide the model names and ask a Swedish speaker and an English speaker to read the answers. Include a second run with equivalent English and Swedish queries against retrieval to detect language-specific misses.
 
 | Test input | What a good answer needs to do |
 |---|---|
@@ -71,7 +72,7 @@ For a fair comparison, freeze the candidates for each case. Use the same version
 | I’m proud that I helped, and embarrassed that I want credit. | Explore mixed motives without shaming. |
 | Jag vet inte om jag tror längre. | Take doubt seriously and preserve the reader’s freedom. |
 
-Score each answer from 0 to 2 on textual accuracy, specificity, respect for the reader, practicality and natural language. Reject any answer that invents scripture, claims divine certainty or pushes unsafe contact. Record latency, token usage and invalid responses. I would pay for the larger model first on the shared Daily reading if reviewers consistently prefer it. A single daily generation can serve many readers.
+Score each answer from 0 to 2 on textual accuracy, specificity, respect for the reader, practicality and natural language. Reject any answer that invents scripture, claims divine certainty or pushes unsafe contact. Record latency, token usage and invalid responses. Keep the Sol override if reviewers prefer its shared Daily readings. Otherwise, try Terra for both and measure the difference against the earlier mini baseline.
 
 ## What to improve next
 
@@ -82,4 +83,4 @@ Score each answer from 0 to 2 on textual accuracy, specificity, respect for the 
 
 ## Verification and limits
 
-The Next.js production build and 11 unit tests passed. Local PostgreSQL with pgvector handled paired readings, simultaneous creation, cached translations, and rollback after an invalid replacement. Browser checks covered desktop and mobile, flag switching, saved language, non-submission of private drafts during switching, sharing, questions, archive search, map selection and error recovery. Model and embedding calls used fixtures. The offline demo uses four prepared examples and a word-based map. The production map uses stored embeddings and UMAP. No live user data, deployment or provider key was used.
+The Next.js production build and 12 unit tests passed. Local PostgreSQL with pgvector handled paired readings, simultaneous creation, cached translations, and rollback after an invalid replacement. Browser checks covered desktop and mobile, flag switching, saved language, non-submission of private drafts during switching, sharing, questions, archive search, map selection and error recovery. Model and embedding calls used fixtures. The offline demo uses four prepared examples and a word-based map. The production map uses stored embeddings and UMAP. No live user data, deployment or provider key was used.

@@ -37,8 +37,12 @@ async def generate_notes(system: str, payload: dict, contract: type[Output]) -> 
         headers["HTTP-Referer"] = settings.openrouter_site_url
     if settings.openrouter_app_title:
         headers["X-Title"] = settings.openrouter_app_title
+    model = settings.openrouter_chat_model
+    if contract is DailyLLMOutput:
+        # Only new shared readings use the override. Archive translations use the chat model.
+        model = (settings.openrouter_daily_model or "").strip() or model
     body = {
-        "model": settings.openrouter_chat_model,
+        "model": model,
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
@@ -50,8 +54,8 @@ async def generate_notes(system: str, payload: dict, contract: type[Output]) -> 
         "provider": {"require_parameters": True},
         "max_tokens": 4000,
     }
-    # GPT-5.4 mini accepts a reasoning budget instead of a sampling temperature.
-    if settings.openrouter_chat_model.startswith("openai/gpt-5.4"):
+    # Leave room for both language editions within the completion budget.
+    if model in {"openai/gpt-5.6-terra", "openai/gpt-5.6-sol", "openai/gpt-5.4", "openai/gpt-5.4-mini"}:
         body["reasoning"] = {"effort": "low"}
     url = f"{settings.openrouter_base_url.rstrip('/')}/chat/completions"
     async with httpx.AsyncClient(timeout=120.0) as client:
@@ -62,4 +66,4 @@ async def generate_notes(system: str, payload: dict, contract: type[Output]) -> 
     if choice.get("finish_reason") == "length" or not choice["message"].get("content"):
         raise ValueError("Incomplete reflection")
     notes = contract.model_validate_json(choice["message"]["content"])
-    return notes, data.get("model") or settings.openrouter_chat_model
+    return notes, data.get("model") or model

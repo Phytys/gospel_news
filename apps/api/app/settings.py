@@ -23,7 +23,8 @@ class Settings(BaseSettings):
     openrouter_base_url: str = Field(default="https://openrouter.ai/api/v1", alias="OPENROUTER_BASE_URL")
     openrouter_site_url: Optional[str] = Field(default=None, alias="OPENROUTER_SITE_URL")
     openrouter_app_title: Optional[str] = Field(default=None, alias="OPENROUTER_APP_TITLE")
-    openrouter_chat_model: str = Field(default="openai/gpt-5.4-mini", alias="OPENROUTER_CHAT_MODEL")
+    openrouter_chat_model: str = Field(default="openai/gpt-5.6-terra", alias="OPENROUTER_CHAT_MODEL")
+    openrouter_daily_model: Optional[str] = Field(default=None, alias="OPENROUTER_DAILY_MODEL")
     openrouter_embed_model: str = Field(default="openai/text-embedding-3-large", alias="OPENROUTER_EMBED_MODEL")
     openrouter_embed_dimensions: int = Field(default=1536, alias="OPENROUTER_EMBED_DIMENSIONS")
 

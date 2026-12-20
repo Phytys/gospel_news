@@ -1,7 +1,3 @@
-# Gospel Lens MVP
-
-Quiet, text-first resonance between your inner life, the canonical Gospels (WEB), and the Gospel of Thomas (Mattison translation). **Not a news app.**
-
 # Gospel Lens
 
 Reflect on everyday choices through passages from the four Gospels and a saying from the noncanonical Gospel of Thomas. Read in English or Swedish. Published sources and AI-assisted notes appear separately.
@@ -10,7 +6,17 @@ See [the product review and model comparison plan](docs/GOSPEL_LENS_REVIEW.md) f
 
 ## Upgrading an existing installation
 
-- Set `OPENROUTER_CHAT_MODEL=openai/gpt-5.4-mini`, `PROMPT_VERSION=v4` and `OPENROUTER_APP_TITLE=Gospel Lens` in the deployment environment. Existing environment values override the code defaults. Choose a model supporting strict JSON schema. The embedding model and vector dimensions stay the same.
+Set these values in the deployment environment for the API and worker. Existing environment values take precedence over the code defaults.
+
+```dotenv
+OPENROUTER_CHAT_MODEL=openai/gpt-5.6-terra
+OPENROUTER_DAILY_MODEL=openai/gpt-5.6-sol
+PROMPT_VERSION=v4
+OPENROUTER_APP_TITLE=Gospel Lens
+```
+
+Reflect and translations of older notes use the chat model. New shared Daily readings use the optional Daily model. If you omit the Daily setting or leave it blank, all three use the chat model. Both models must support strict JSON schema. The embedding model and vector dimensions stay the same.
+
 - Rebuild the API, worker and web together. Schema initialization adds `daily_supplements` for bilingual notes. It leaves published daily entries and embeddings in place. Opening a legacy daily in Swedish may make a one-time paid translation request for its commentary.
 - Check stored Thomas sayings with `docker compose exec api python -m app.check_thomas`. This read-only audit compares the active rows to the publisher. Review discrepancies and affected archives before making a migration. **Do not run the initial ingest against an existing installation to enable Swedish.** It attempts to remove the source rows, and existing daily foreign keys can prevent it.
 - Svenska 1917 is bundled as a read-only verse index keyed by the selected database references. No new embedding pass is needed. Sources and fallback behavior are documented in [the review](docs/GOSPEL_LENS_REVIEW.md#source-integrity).

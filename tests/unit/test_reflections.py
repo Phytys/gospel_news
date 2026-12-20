@@ -129,6 +129,37 @@ class PublishedTexts(unittest.TestCase):
 
 
 class Provider(unittest.IsolatedAsyncioTestCase):
+    async def test_daily_model_override_only_applies_to_new_readings(self):
+        payload = {"canonical": [{"id": "c1"}, {"id": "c2"}], "thomas": [{"id": "t1"}]}
+        notes_today = dict(**notes(), daily_rationale_text="Today")
+        daily = dict(selected_canonical_id="c1", selected_thomas_id="t1", en=notes_today, sv=notes_today)
+        chat = "openai/gpt-5.6-terra"
+        shared = "openai/gpt-5.6-sol"
+        for contract, output, override, expected in [
+            (AskLLMOutput, ask(), shared, chat),
+            (DailyNotes, notes_today, shared, chat),
+            (DailyLLMOutput, daily, shared, shared),
+            (DailyLLMOutput, daily, None, chat),
+            (DailyLLMOutput, daily, "  ", chat),
+        ]:
+            with self.subTest(contract=contract.__name__, override=override):
+                response = httpx.Response(
+                    200, request=httpx.Request("POST", "https://example.test"),
+                    json={"choices": [{"message": {"content": json.dumps(output)}}]},
+                )
+                with (
+                    patch.object(settings, "openrouter_api_key", "test"),
+                    patch.object(settings, "openrouter_chat_model", chat),
+                    patch.object(settings, "openrouter_daily_model", override),
+                    patch.object(httpx.AsyncClient, "post", return_value=response) as post,
+                ):
+                    _, model = await generate_notes("System", payload, contract)
+                body = post.call_args.kwargs["json"]
+                self.assertEqual(body["model"], expected)
+                self.assertEqual(model, expected)
+                self.assertEqual(body["reasoning"], {"effort": "low"})
+                self.assertTrue(body["response_format"]["json_schema"]["strict"])
+
     async def test_schema_and_private_prompt_boundary(self):
         content = json.dumps(dict(**notes(), daily_rationale_text="Today"))
         response = httpx.Response(200, request=httpx.Request("POST", "https://example.test"),
