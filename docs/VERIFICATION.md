@@ -5,7 +5,7 @@
 | Question | Reproducible evidence | What remains open |
 |---|---|---|
 | Can we build and restore a corrected corpus? | [Restore report](evidence/restore.json) and [drill](../scripts/test_isolation.py). A fresh PostgreSQL 16 target matched all eight application tables, including 4,684 source, embedding and map records each, 114 Thomas sayings and two test dailies. | Only synthetic history, lexical vectors and a real UMAP fit were exercised. An encrypted, restorable backup of the existing Gospel Lens installation still requires authorization. |
-| Does retrieval find relevant passages in both languages? | [Fixed examples](../tests/fixtures/retrieval_cases.json) and [E5 ranks](evidence/e5.json) below. | Review the private 1,536-dimensional results on the same cases. Inspect missed references and sensible alternatives. |
+| Does retrieval find relevant passages in both languages? | [Fixed examples](../tests/fixtures/retrieval_cases.json) and [E5 ranks](evidence/e5.json) below. | Check the Swedish doubt case in the writing review. Inspect missed references and sensible alternatives. |
 | Will the proposed models write useful notes? | [Offline plan](evidence/plan.json), [mock round trip](../tests/unit/test_model_run.py) and [review rubric](../scripts/review_reflections.py). | No real response, schema acceptance, cost or language score yet. Human editorial review is required. |
 | Are the images ready? | [Grype results by image and package](evidence/images.json). The [updated bases](CONTAINERS.md#base-image-decisions) removed the ten patchable database matches and the web glibc Critical ID. | Review 3 distinct Critical and 32 distinct High advisory IDs. Web High matches rose from 28 to 60. No remaining High or Critical fixes were listed in this scan. Repeat on the final artifacts. |
 | Are other apps protected? | [Fixture observation](evidence/restore.json) and [offline monitoring comparator](HEADROOM.md). | The local Docker engine cannot enforce the requested cgroups. No production capacity, proxy, disk quota or outbound restriction has been verified. |
@@ -16,7 +16,17 @@ The operator reported one billed embedding response on `776f504`. Model verifica
 
 The runner and API now recognize the [OpenRouter ID](https://openrouter.ai/api/v1/embeddings/models) `openai/text-embedding-3-large` and the [native OpenAI ID](https://developers.openai.com/api/docs/models/text-embedding-3-large) `text-embedding-3-large` for that same request. The export keeps the qualified ID. The comparison also recognizes each chat model’s specific [canonical slug](https://openrouter.ai/api/v1/models). Offline tests covered these names and rejected mismatches. The operator reported that all 61 embedding requests on `d1b77eb` succeeded with the native name. The process stopped after saving retrieval results, before a completed map or any writing comparison. The logs do not establish why. No private artifacts were available for independent review here.
 
-[Recover the map offline](CURSOR_EVALUATION.md) from the existing export. Analysis now reads each checked JSONL vector into a single float32 matrix in source order. On one local replay with 4,684 synthetic dense vectors and 38 queries, peak process memory fell from 637 to 361 MiB. Both retrieval and map files matched the previous implementation byte for byte. This measurement is specific to the test machine. It provides no evidence of real retrieval quality or VPS capacity.
+The operator then recovered the map offline using `dc930bd`. Retrieval matched the earlier file byte for byte. All 4,684 source IDs were present, including 114 Thomas sayings. The operator reported finite, non-degenerate coordinates and the following shortlist results for `text-embedding-3-large` at 1,536 dimensions.
+
+| Expected reference in the candidate pool | English | Swedish |
+|---|---:|---:|
+| Direct Thomas questions, first 8 sayings | 8/8 | 8/8 |
+| Direct Gospel questions, first 12 passages | 6/6 | 6/6 |
+| Everyday cases, first 12 passages | 6/6 | 5/6 |
+
+For the Swedish doubt question the first target ranked 24th. The top passages still involved belief. Review how each model handles doubt in the bilingual cards. The writing scenario uses different wording. These scores measure a small set of retrieval examples and leave writing quality open.
+
+**Local synthetic comparison.** Analysis now reads each checked JSONL vector into a single float32 matrix in source order. On one local replay with 4,684 synthetic dense vectors and 38 queries, peak process memory fell from 637 to 361 MiB. Both retrieval and map files matched the previous implementation byte for byte. This measurement is specific to the test machine. It provides no evidence of real retrieval quality or VPS capacity.
 
 ## Repeat the offline checks
 
@@ -63,7 +73,7 @@ Both replays produced identical JSON on this CPU. Forgiveness and rent had hits 
 | `review` | Six Terra reflections and two Sol dailies, each in English and Swedish | $4.80 |
 | `baseline` | Optional eight Grok 4.3 comparisons | $4.80 |
 
-For the interrupted run, [use the existing export](CURSOR_EVALUATION.md). After fresh authorization, `compare` runs only `review` and `baseline` for 16 writing requests and a $9.60 reservation. It verifies the same manifest before both stages and works independently of UMAP. Its summary excludes earlier spending.
+For the recovered run, [use the existing export](CURSOR_EVALUATION.md). One owner approval covering recovery and the unstarted comparison suffices. The `compare` stage runs only `review` and `baseline` for 16 writing requests and a $9.60 reservation. It verifies the same manifest before both stages and works independently of UMAP. Its summary excludes earlier spending.
 
 For a new evaluation from scratch only, `full` requires separate owner approval. The full command uses the same key for all 77 requests. It reserves $10.82 across stages, verifies the fresh export before each use, performs the map and retrieval checks, and writes a mixed set of 16 bilingual cards and a cost report. This local evaluation leaves human review and independent provenance checks outstanding. No database or deployment consumes its outputs automatically.
 

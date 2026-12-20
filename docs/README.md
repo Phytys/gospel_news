@@ -6,7 +6,7 @@
 
 ## What to read first
 
-Use [Cursor’s offline recovery instructions](CURSOR_EVALUATION.md) with the existing embedding export. Only a separately authorized writing comparison needs a dedicated test key. The app’s runtime keys and the shared VPS stay untouched.
+The operator recovered the map. [Cursor’s writing comparison](CURSOR_EVALUATION.md) reuses the saved export and needs only the dedicated test key under the owner’s approval. The app’s runtime keys and the shared VPS stay untouched.
 
 The [verification record](VERIFICATION.md) links to the executable checks, model inputs, candidate rankings, container advisory inventory and measured backup rehearsal. Production checks require separate authorization.
 
