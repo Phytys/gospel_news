@@ -15,7 +15,8 @@ export function Reflect({ lang, active }: { lang: Language; active: boolean }) {
   const [starter, setStarter] = useState<number | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const privacy = useRef<HTMLDialogElement>(null);
-  const ask = useMutation({ mutationFn: postAsk });
+  const ask = useMutation({ mutationFn: postAsk, gcTime: 0, retry: false, networkMode: "always" });
+  const failure = ask.error instanceof RequestError ? ask.error.status : null;
   const draft = starter === null ? input : t.starters[starter][1];
 
   function write(value: string) {
@@ -42,7 +43,7 @@ export function Reflect({ lang, active }: { lang: Language; active: boolean }) {
             if (!ask.isPending) ask.mutate({ text: draft.trim(), language: lang });
           }}>
             <div className="paper">
-              <textarea ref={editor} value={draft} onChange={(e) => write(e.target.value)}
+              <textarea ref={editor} autoComplete="off" spellCheck={false} value={draft} onChange={(e) => write(e.target.value)}
                 maxLength={MAX} aria-labelledby="question" placeholder={t.placeholder} readOnly={ask.isPending}
                 aria-invalid={showHint} aria-describedby={showHint ? "empty-hint" : undefined} />
               {draft && !ask.isPending && (
@@ -61,7 +62,7 @@ export function Reflect({ lang, active }: { lang: Language; active: boolean }) {
               </div>
             </div>
             {showHint && <p role="alert" id="empty-hint">{t.empty}</p>}
-            {ask.isError && <p role="alert">{ask.error instanceof RequestError && ask.error.status === 429 ? t.limit : t.askError}</p>}
+            {ask.isError && <p role="alert">{failure === 429 ? t.limit : failure === 503 ? t.paused : t.askError}</p>}
             <span className="sr-only" role="status">{ask.isPending ? t.pending : ""}</span>
           </form>
           <dialog ref={privacy} aria-labelledby="privacy-title" onClick={(e) => {

@@ -1,15 +1,15 @@
 import { useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ChevronDown, Leaf, Share2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Leaf } from "lucide-react";
 import type { AskEdition, DailyEntry } from "@/lib/api";
 import { copy, type Language } from "@/lib/copy";
-import { ReadingCard, sourceLabel } from "./ReadingCard";
+import { ReadingCard } from "./ReadingCard";
+import { ShareReading } from "./ShareReading";
 
 type ReadingProps = { data: AskEdition | DailyEntry; lang: Language };
 
 export function Reading({ data, lang }: ReadingProps) {
   const t = copy[lang];
   const notes = useRef<HTMLElement>(null);
-  const [shareState, setShareState] = useState<"copied" | "error" | null>(null);
   const [index, setIndex] = useState(0);
   const daily = "entry_date" in data;
   const title = daily ? data.theme_label : data.theme_labels.join(" · ");
@@ -22,36 +22,14 @@ export function Reading({ data, lang }: ReadingProps) {
     [t.tension, data.tension_ai_assisted],
   ];
 
-  async function share() {
-    // Only the displayed reading is shared. Never include a draft, request metadata or session ID.
-    const text = [
-      "Gospel Lens" + (daily ? " · " + data.entry_date : ""),
-      ...passages.map((p) => `${p.ref_label} · ${sourceLabel(p, lang)}\n${p.primary_text}`),
-      t.ai, data.interpretation_ai_assisted, data.practical_step_ai_assisted, ...questions,
-    ].filter(Boolean).join("\n\n");
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: "Gospel Lens", text });
-        return;
-      }
-      await navigator.clipboard.writeText(text);
-      setShareState("copied");
-      setTimeout(() => setShareState(null), 2200);
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
-      setShareState("error");
-    }
-  }
-
   return (
     <article className="reading">
       <div className="reading-head">
         <h2>{title || t.result}</h2>
-        <button className="text-link" onClick={share}>
-          <Share2 size={16} aria-hidden />{shareState === "copied" ? t.copied : t.share}
-        </button>
+        <ShareReading lang={lang} passages={passages}
+          reflection={data.interpretation_ai_assisted} step={data.practical_step_ai_assisted}
+          question={questions[index]} />
       </div>
-      {shareState === "error" && <p role="alert">{t.shareError}</p>}
       {data.language !== lang && <p role="status">{t.englishNote}</p>}
       {daily && (
         <p className="rationale" lang={data.language}>

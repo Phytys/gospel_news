@@ -13,7 +13,7 @@ export function DailyReading({ date, lang, go }: {
   const daily = useQuery({
     queryKey: ["daily", target, lang], queryFn: () => getDaily(target, lang), retry: false,
   });
-  const missing = daily.error instanceof RequestError && daily.error.status === 404;
+  const missing = daily.error instanceof RequestError && [404, 503].includes(daily.error.status);
 
   return (
     <section className="other-page daily">

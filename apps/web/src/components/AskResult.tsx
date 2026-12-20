@@ -34,13 +34,13 @@ export function AskResult({ data, lang }: { data?: AskResponse; lang: Language }
     if (!panel?.getClientRects().length) return;
     panel.focus({ preventScroll: true });
     panel.scrollIntoView({ block: "start" });
-  }, [data?.session_id]);
+  }, [data]);
 
   if (!data) return <Pause lang={lang} />;
   const answer = data.language === lang ? data : data.alternate;
   return (
     <div className="reading-width result" ref={result} tabIndex={-1} aria-label={copy[lang].result}>
-      <Reading data={answer} lang={lang} key={data.session_id} />
+      <Reading data={answer} lang={lang} />
     </div>
   );
 }

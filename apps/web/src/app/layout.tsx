@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import "@fontsource-variable/newsreader/standard.css";
 import "@fontsource-variable/newsreader/standard-italic.css";
 import "@fontsource-variable/dm-sans";
@@ -16,7 +17,9 @@ export const metadata: Metadata = {
   description: "Explore a thought or question through the Gospels. Reflections in English and Swedish.",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // The content security policy uses a fresh script nonce for every document.
+  await connection();
   return (
     <html lang="en">
       <body><Providers>{children}</Providers></body>

@@ -1,7 +1,9 @@
 import type { Language } from "./copy";
 import type { MapPoint } from "@/components/MapExplorer";
 
-const base = (process.env.NEXT_PUBLIC_API_URL ?? "").trim().replace(/\/$/, "");
+const base = process.env.NODE_ENV === "development"
+  ? (process.env.NEXT_PUBLIC_API_URL ?? "").trim().replace(/\/$/, "")
+  : "";
 
 export class RequestError extends Error {
   constructor(public status: number) {
@@ -10,7 +12,7 @@ export class RequestError extends Error {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${base}/api/v1/${path}`, { cache: "no-store", ...options });
+  const response = await fetch(`${base}/api/v1/${path}`, { ...options, cache: "no-store", redirect: "error", credentials: "omit" });
   if (!response.ok) throw new RequestError(response.status);
   return response.json();
 }
@@ -39,13 +41,13 @@ export type Notes = {
 };
 
 export type AskEdition = Notes & { canonical: Passage[]; theme_labels: string[] };
-export type AskResponse = AskEdition & { session_id: string; alternate: AskEdition };
+export type AskResponse = AskEdition & { alternate: AskEdition };
 
 export function postAsk({ text, language }: { text: string; language: Language }) {
   return request<AskResponse>("ask", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, language, save_prompt: false, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+    body: JSON.stringify({ text, language }),
   });
 }
 
