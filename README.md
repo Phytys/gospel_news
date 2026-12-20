@@ -2,11 +2,13 @@
 
 Reflect on everyday choices through passages from the four Gospels and a saying from the noncanonical Gospel of Thomas. Read in English or Swedish. Published sources and AI-assisted notes appear separately.
 
-See [the product review and model comparison plan](docs/GOSPEL_LENS_REVIEW.md) for the reasoning behind the reading experience.
+Start with the [Gospel Lens handoff](docs/README.md) for product decisions, bilingual samples, model tests, reader support research and the release hold.
 
 ## Upgrading an existing installation
 
-Set these values in the deployment environment for the API and worker. Existing environment values take precedence over the code defaults.
+> **Release hold for the shared installation.** Review the [Thomas repair plan](docs/THOMAS_REPAIR.md) before merging, deploying or restarting the app. Audit an isolated restore first. A rebuild leaves existing mislabelled texts, embeddings and commentary in place.
+
+The API and worker use the following candidate settings for evaluation. Existing environment values override the code defaults. Validate strict schema support, cost and writing quality in both languages before adopting these models.
 
 ```dotenv
 OPENROUTER_CHAT_MODEL=openai/gpt-5.6-terra
@@ -17,9 +19,9 @@ OPENROUTER_APP_TITLE=Gospel Lens
 
 Reflect and translations of older notes use the chat model. New shared Daily readings use the optional Daily model. If you omit the Daily setting or leave it blank, all three use the chat model. Both models must support strict JSON schema. The embedding model and vector dimensions stay the same.
 
-- Rebuild the API, worker and web together. Schema initialization adds `daily_supplements` for bilingual notes. It leaves published daily entries and embeddings in place. Opening a legacy daily in Swedish may make a one-time paid translation request for its commentary.
-- Check stored Thomas sayings with `docker compose exec api python -m app.check_thomas`. This read-only audit compares the active rows to the publisher. Review discrepancies and affected archives before making a migration. **Do not run the initial ingest against an existing installation to enable Swedish.** It attempts to remove the source rows, and existing daily foreign keys can prevent it.
-- Svenska 1917 is bundled as a read-only verse index keyed by the selected database references. No new embedding pass is needed. Sources and fallback behavior are documented in [the review](docs/GOSPEL_LENS_REVIEW.md#source-integrity).
+- Use the [read-only SQL report](docs/Thomas-preflight.sql) and `python -m app.check_thomas` against a restored copy following the repair plan. **Do not run initial ingest on an existing database.** It attempts to remove the source rows.
+- Schema initialization adds `daily_supplements` and leaves existing entries intact. Opening a legacy daily in Swedish can trigger a paid translation. Successful results are cached, but failures may incur additional charges on later visits.
+- Svenska 1917 is bundled as a read-only verse index keyed by database references. Only the Thomas correction requires new embeddings for this upgrade. Sources and fallback behavior are documented in [the review](docs/GOSPEL_LENS_REVIEW.md#source-integrity).
 
 ## Checks
 
@@ -79,7 +81,9 @@ asyncio.run(main())
 - **API:** http://localhost:8000 — OpenAPI at `/docs`
 - **Web:** http://localhost:3000
 
-### Deploy to VPS (no `git pull` on the server)
+### VPS setup from a working tree
+
+> The following script copies local changes and rebuilds on the server. Do not use it for the shared Gospel Lens installation. See [release and rollback](docs/THOMAS_REPAIR.md#release-and-rollback).
 
 Use [scripts/deploy-vps-rsync.sh](scripts/deploy-vps-rsync.sh): rsync from your laptop to the VPS (`.env` is **not** copied—keep secrets only on the server), then SSH runs `docker compose up -d --build`.
 
@@ -113,6 +117,7 @@ Admin (header `X-Admin-Token`):
 
 | Doc | Purpose |
 |-----|---------|
+| [docs/README.md](docs/README.md) | Handoff, repair plan, reader support and bilingual samples |
 | [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) | Product thesis & MVP scope |
 | [docs/API_SPEC.md](docs/API_SPEC.md) | HTTP API summary |
 | [docs/DATA_MODEL.md](docs/DATA_MODEL.md) | Postgres tables |

@@ -37,7 +37,7 @@ That is where the larger question of meaning belongs. A reader can try something
 
 **Check the installed Thomas corpus before release.** I could not reach the old source URL from this workspace. With the current [publisher’s page for Mark M. Mattison’s public-domain edition](https://www.luminescence-llc.net/gospels/thomas), the previous parser produced 57 records and could associate the wrong body with a heading. The replacement reads the boundaries of all 114 sayings, excludes the colophon and notes, and fails on missing or duplicate numbers. This finding concerns the parser against the current page. Your deployed database may have been imported from different HTML.
 
-Use `docker compose exec api python -m app.check_thomas` after rebuilding to compare active rows without changing them. If the check reports differences, preserve a database backup, inspect the affected references and archived interpretations together, and plan a targeted correction. A fresh ingest attempts to delete source rows. It is unsuitable as an upgrade procedure.
+The subsequent production report describes 57 odd-numbered rows. Before any deployment, follow the [repair plan](THOMAS_REPAIR.md) and compare an isolated restore with the [read-only SQL audit](Thomas-preflight.sql) and `python -m app.check_thomas`. Hold the release on any mismatch. Initial ingest attempts to delete source rows.
 
 **Swedish editions.** The app matches published [World English Bible](https://ebible.org/eng-web/) references to [Svenska 1917](https://www.biblegateway.com/versions/Svenska-1917-SV1917/). The [GetBible distribution](https://api.getbible.net/v2/translations.json) identifies the source as Projekt Runeberg, release 3.7, and its licence as public domain. The local index can be reproduced with `python scripts/build_swedish_gospels.py`. The app uses published English for Thomas and Swedish commentary about it. I did not verify a reusable Swedish Thomas edition. A reviewed Swedish edition keyed by saying number would close that gap.
 
@@ -51,17 +51,18 @@ These are reference checks. They do not establish that the translations agree wo
 
 ## How to compare models
 
-The original [Grok 4.1 Fast](https://openrouter.ai/x-ai/grok-4.1-fast) has no available provider on OpenRouter at review time. The proposed configuration uses GPT-5.6 Terra for personal reflections and archive translations. GPT-5.6 Sol handles new Daily readings, where one generation serves all readers. A bilingual response costs more output tokens than a single-language response, but switching languages reuses it. See [the upgrade instructions](../README.md#upgrading-an-existing-installation) for the two model settings and the single-model option.
+The original [Grok 4.1 Fast](https://openrouter.ai/x-ai/grok-4.1-fast) has no available provider on OpenRouter at review time. The reported live model is Grok 4.3. Use it as the evaluation baseline. The proposed configuration uses GPT-5.6 Terra for personal reflections and archive translations. GPT-5.6 Sol handles new Daily readings, where one generation serves all readers. A bilingual response costs more output tokens than a single-language response, but switching languages reuses it. See [the upgrade instructions](../README.md#upgrading-an-existing-installation) for the two model settings and the single-model option.
 
 | OpenRouter candidate | Input / 1M tokens | Output / 1M tokens | Example request* |
 |---|---:|---:|---:|
+| Grok 4.3 (reported baseline rates) | $1.25 | $2.50 | $0.00875 |
 | [GPT-5.4 mini](https://openrouter.ai/openai/gpt-5.4-mini) | $0.75 | $4.50 | $0.00975 |
 | [GPT-5.6 Terra](https://openrouter.ai/openai/gpt-5.6-terra) | $2.00 | $12.00 | $0.02600 |
 | [GPT-5.6 Sol](https://openrouter.ai/openai/gpt-5.6-sol) | $5.00 | $30.00 | $0.06500 |
 
 *Illustrative costs assume 4,000 input and 1,500 billable output tokens at listed rates. Actual cost depends on inputs, reasoning tokens, retries and routing. Embeddings are separate. No live quality, latency or cost measurements were made.*
 
-For a fair comparison, freeze the candidates for each case. Use the same version 4 prompt and the same [structured response format](https://openrouter.ai/docs/guides/features/structured-outputs) for all three models. Hide the model names and ask a Swedish speaker and an English speaker to read the answers. Include a second run with equivalent English and Swedish queries against retrieval to detect language-specific misses.
+For a fair comparison, freeze the candidates for each case. Use the same version 4 prompt and the same [structured response format](https://openrouter.ai/docs/guides/features/structured-outputs) for each candidate and the baseline. Hide the model names and ask a Swedish speaker and an English speaker to read the answers. Include a second run with equivalent English and Swedish queries against retrieval to detect language-specific misses.
 
 | Test input | What a good answer needs to do |
 |---|---|

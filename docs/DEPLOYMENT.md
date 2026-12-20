@@ -1,5 +1,7 @@
 # Gospel Lens — Deployment Guide
 
+> **Existing shared installation.** Follow the [Thomas repair and rollback plan](THOMAS_REPAIR.md) before any deployment. The setup commands below can overwrite local configuration, rebuild services or remove data. Avoid working-tree rsync, volume resets and initial ingest on this host.
+
 ## How to deploy (step by step)
 
 ### A. On your laptop (local Docker)
