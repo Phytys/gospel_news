@@ -1,37 +1,16 @@
-# API Specification (summary)
+# Gospel Lens candidate API
 
-These routes describe the reviewed PR at `e42fcd2` under `/api/v1`. See the [release blockers](SECURITY_REVIEW.md). Payment and subscription routes are still proposals.
+`GET /health` checks liveness. `GET /ready` also checks the corpus manifest and maintenance state. Both return `{"ok":true}` on success. All [reader routes](../apps/api/app/routers/v1.py) require readiness and default to the prefix `/api/v1`.
 
-## Public
+| Method and path | Request and result |
+| --- | --- |
+| `POST /ask` | JSON `text` (nonblank, up to 4,000 characters by default), optional `language`. Returns both editions with matching source IDs, the requested one first and the other in `alternate`. No session ID. Rejects extra fields including `save_prompt`. |
+| `GET /daily` | Optional `d=YYYY-MM-DD` (default today in the editorial timezone) and `language`. Returns a published pair and notes. Missing dates return 404. |
+| `GET /daily/archive` | Optional `language`. Returns `entries` with `entry_date` and `theme_label`, newest first. |
+| `GET /map` | Optional `tradition` of `canonical`, `thomas` or `all`. Returns `umap_v1` points with English previews. |
+| `GET /map/node/{id}` | Source UUID and optional `language`. Returns the full reading and map position. |
+| `POST /map/query` | JSON `text` (nonblank, ≤2,000 characters). Returns up to three canonical and two Thomas matches in `nearest`. |
 
-| Method | Path | Description |
-|--------|------|---------------|
-| POST | `/ask` | Reflect with `text`, optional `language`, `timezone` and `save_prompt` |
-| GET | `/daily` | Today’s daily (`?d=YYYY-MM-DD` optional) |
-| GET | `/daily/archive` | List published dailies: `{ "entries": [ { "entry_date", "theme_label" }, ... ] }` (newest first) |
-| GET | `/map` | Map points (`?tradition=canonical\|thomas\|all`) |
-| GET | `/map/node/{id}` | Node detail |
-| POST | `/map/query` | Nearest neighbors for arbitrary text |
-| POST | `/save/session/{id}` | Marks a session saved by UUID without an ownership check. Remove or secure before release. |
+Use `en` (default) or `sv` in the Ask body or supported GET query. Daily reports the notes’ actual `language`, falling back to English if stored Swedish notes are unavailable. Each passage reports its own `language` and `source_translation`. Incomplete Svenska 1917 ranges fall back to the full English passage. Thomas remains in English.
 
-## Language and reading fields
-
-`POST /ask` accepts `language` in JSON. `GET /daily`, `GET /daily/archive` and `GET /map/node/{id}` accept `language` as a query parameter. Choose `en` (default) or `sv`. Use `?d=YYYY-MM-DD&language=sv` for a specific date. Unrecognised values return 422.
-
-- Ask returns the requested edition at the top level and an `alternate` edition for instant switching. Both contain the same IDs. The session ID is shared.
-- Daily can generate missing entries for today or tomorrow even with both startup flags disabled. Failed translations can retry on later reads. Daily preserves the original selected pair. Legacy entries get cached Swedish notes on their first Swedish request when possible. The top-level `language` identifies the actual language of the notes, including an English fallback on provider failure.
-- Each primary text has its own `language` and `source_translation`. Thomas remains in English. A missing verse or unmatched range in Svenska 1917 falls back to the full English passage.
-- `practical_step_ai_assisted` is optional for older entries. Existing AI note fields remain available.
-- The base map keeps language-neutral IDs, coordinates and English previews. Fetch the node for the complete reading. The archive list and map display use existing data. The separate map query route can incur embedding costs.
-
-## Existing administration routes
-
-These operations currently require only the configured `X-Admin-Token`. Ingest can delete and commit source rows before rebuilding. Do not invoke these operations on the shared installation. The [Cursor task](CURSOR_PROMPT.md) moves maintenance out of the HTTP service.
-
-| Method | Path | Description |
-|--------|------|---------------|
-| POST | `/admin/ingest-texts` | Full WEB + Thomas ingest + embeddings |
-| POST | `/admin/rebuild-map` | Recompute UMAP `map_points` |
-| POST | `/admin/generate-daily` | Generate daily (`?d=` optional). `?replace=true` replaces the edition and its supplement in one transaction after validation. |
-
-OpenAPI: `/docs` on the API service.
+GETs never generate or translate. POSTs require enabled providers (off by default), JSON, a declared length ≤32,768 bytes and an allowed Origin if supplied. Quota refusals return 429. Disabled providers and failed readiness return 503. See [privacy](PRIVACY.md) for rate tracking. No HTTP administration, session saving, billing or interactive API docs are exposed.

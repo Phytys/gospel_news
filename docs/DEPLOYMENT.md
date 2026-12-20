@@ -2,7 +2,7 @@
 
 **Release on hold.** The [Cursor task](CURSOR_PROMPT.md) permits local implementation and testing only. No merge, VPS access, live backup, deployment or payment activation is authorized. The [security review](SECURITY_REVIEW.md) describes the current code. This page defines acceptance criteria for future work.
 
-The legacy working-tree transfer script can copy uncommitted overrides and trigger unrestricted builds. Do not use it. Changing the Compose project can select an empty volume. Rebuilding the current code alone would leave the installed Thomas data damaged.
+The legacy working-tree transfer script is disabled. See the [container contract](CONTAINERS.md) and [offline rehearsal](CANDIDATE.md). Changing the Compose project can select an empty volume. Rebuilding the current code alone would leave the installed Thomas data damaged.
 
 ## Before a local database build
 

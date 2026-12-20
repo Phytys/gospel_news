@@ -1,70 +1,48 @@
 # Gospel Lens security review
 
-**Decision for [PR #1](https://github.com/Phytys/gospel_news/pull/1) at [e42fcd2](https://github.com/Phytys/gospel_news/tree/e42fcd2bdf2e627c828d539be6d2d98bd884f98f) — hold release.** The updated handoff changes documentation only. The findings below remain open until implementation and verification. Use the [Cursor task](CURSOR_PROMPT.md) for local work. This review did not access the VPS. Its configuration, available resources and live exposure remain unverified.
+**Release remains on hold.** The [earlier findings](https://github.com/Phytys/gospel_news/blob/671b0e43d7777f45db0a5af72ac43dcd7bc75942/docs/SECURITY_REVIEW.md) describe the branch before the fixes. This report covers local code and disposable tests. No production service, database, user activity or shared-host capacity was inspected.
 
-## What was checked
+## What changed
 
-- Compared the PR with `9f627cb`. Rendering [Compose](../docker-compose.yml) with placeholders and again with alternate API and PostgreSQL host ports kept every published port on `127.0.0.1` and every service on `unless-stopped`. The PR leaves the Compose file, Dockerfiles and volume definition unchanged. The review found no host networking, shared external network or Docker socket mount in that file. A local override can change these results.
-- All 12 unit tests, the production web build on local Node 24 and the whitespace check passed. The build used locally resolved packages. The [web image](../apps/web/Dockerfile) specifies Node 20. Neither a full image audit nor a production capacity test was performed.
-- An isolated PostgreSQL 16 instance with pgvector, fixture readings and a fake provider reproduced the Daily behavior below. No real model requests, payments or mail were sent. Billing and subscriptions are plans and sample screens.
+| Area | Candidate behavior | Further evidence needed |
+|---|---|---|
+| Thomas and data integrity | [Pinned sources](../apps/api/app/ingest_pipeline.py), offline [atomic build](../apps/api/app/candidate.py) and a versioned readiness manifest. Changing the source, map or embedding tables invalidates readiness. No destructive ingest or automatic schema setup. | Approved snapshots and real model vectors, reviewed retrieval and map, independent backup and restore, and a separately authorized switch. |
+| Neighbor safety | [Compose](../docker-compose.yml) uses prebuilt images, per-service resource and log limits, private PostgreSQL and loopback web and API ports. The working-tree deployment path is disabled. | **Strict local enforcement check blocked.** Verify effective limits, egress, storage, proxy routing and measured headroom before any release. |
+| Administration | No admin or save routes. The API and worker use distinct non-owner database roles and receive separate configuration. Neither may edit the corpus. | Verify real credentials, grants and network isolation independently. Never give either runtime the bootstrap identity. |
+| Model work | [Shared PostgreSQL quotas](../apps/api/app/rate_limit.py), bounded timeouts, worker leases, no provider work on reads, and no open database transaction during remote generation. All provider flags default off. | Evaluate the approved models, strict schema support, routing price filters, provider-side budget and actual usage in both languages when authorized. |
+| Dependencies | Locked Next.js 16.5.3, React 19.3.1, Node 24 image and hash-locked Python dependencies. Both npm audits and both Python package audits found zero known advisories in the tested resolutions. | Re-audit final artifacts, including base OS packages. The prior framework severity was a package advisory rating. Application of individual image-optimizer or platform advisories was never established. |
+| Privacy | [Ephemeral Reflect](../apps/api/app/services/ask_service.py) and [explicit share previews](../apps/web/src/components/ShareReading.tsx). Only published passages are selected by default. The usage ledger keeps a keyed client identifier. | Confirm [retention, proxy logs, operator disclosures and provider handling](PRIVACY.md). |
 
-## Findings that block release
+## Local evidence
 
-### 1. Wrong target or damaged corpus
+The [rehearsal instructions](CANDIDATE.md) reproduce the checks. The final fixture run used PostgreSQL 16 with pgvector, actual pinned publisher files, a deterministic test-only lexical vector per source and a real UMAP fit. No provider, payment or email service was used.
 
-The reported installation has 57 mislabeled Thomas records. A corrected parser leaves existing records unchanged. [Ingest](../apps/api/app/ingest_pipeline.py#L219-L229) defaults to clearing sources and committing before replacement. The [map rebuild](../apps/api/app/services/umap_rebuild.py#L54-L60) also commits deletion early.
+- The original parser reproduced 57 odd labels on the reconstructed fixture. All 114 corrected title and body fingerprints matched the independent SQL reference. The candidate had 3,778 Gospel verses, 792 canonical passages and 114 Thomas sayings. It had 4,684 vectors and 4,684 map points. The API returned all 114 Thomas references, with hidden treasure at 109. Svenska 1917 covered 779 of 792 passages and 3,764 of 3,778 verses.
+- The [database test](../tests/integration/test_candidate.py) rejected the wrong role and marker. An injected verification failure rolled back both schema and rows. A repeated build returned the same revision without rebuilding. The runtime denied writes to primary tables and refused a synthetic manifest in production mode. Removing a test map point closed readiness and public reads. The fixture databases were removed after the rehearsal.
+- Six isolation checks, four rendered Compose checks, 49 unit tests and one full integration test passed. The web production build, type checks and [headless browser journeys](../tests/web/privacy.py) at 320 and 1,280 pixels passed. Local container smoke checks covered non-root application processes. See the [build and image checks](CONTAINERS.md) for scope.
+- The engine reported no cgroup driver. The strict gate stopped before startup. The following measurements come only from the separate fixture mode, with no external network on the disposable database containers. The test process ran on the development machine. A synthetic database query does not measure another web app's behavior.
 
-**Required for release.** An isolated fresh candidate passes all 114 fingerprints, canonical coverage, vector and map checks. Wrong or partial targets fail before any write. API, worker and map refuse an unverified candidate. The original volume stays intact.
+| Phase | Neighbor samples | p95 query latency | Errors | Sampled peak candidate DB and WAL | Sampled peak clients |
+|---|---:|---:|---:|---:|---:|
+| Before | 20 | 0.45 ms | 0 | 24 MiB | 1 |
+| During | 1,401 | 0.97 ms | 0 | 65 MiB | 5 |
+| After | 20 | 0.97 ms | 0 | 65 MiB | 1 |
 
-### 2. Interference with neighboring services
-
-The legacy [transfer script](../scripts/deploy-vps-rsync.sh#L26-L45) copies a working tree, including potential overrides, infers the project and builds on the server. Compose sets no CPU, RAM, PID or log bounds. [SQLAlchemy](../apps/api/app/db.py#L10-L15) permits 60 connections per process. Two API workers alone could request 120. The local test database allowed 100 total. These are capacity limits. Actual usage was not measured.
-
-**Required for release.** Verify actual runtime limits, total pool budgets, disk and I/O headroom and graceful failure against a synthetic neighbor. Build images and compute vectors and UMAP off-host. Follow the [isolation and recovery checks](DEPLOYMENT.md).
-
-### 3. Administration and secrets
-
-The [API](../apps/api/app/routers/v1.py#L164-L212) exposes token-protected ingest, generation and map rebuild. [Settings](../apps/api/app/settings.py#L11-L20) accept a placeholder admin token. API and worker [load the entire environment file](../docker-compose.yml#L18-L40) and [initialize schema](../apps/api/app/db.py#L25-L33). Both received the PostgreSQL bootstrap credentials in the placeholder configuration. The root build context lacks a tracked `.dockerignore`.
-
-**Required for release.** Remove maintenance routes from the public service. Separate offline setup from runtime roles. Deny cross-database writes and reads. Inspect image contents, secret scope and runtime permissions. Test direct and proxied requests against local fixtures.
-
-### 4. Availability and provider cost
-
-[Daily reads](../apps/api/app/routers/v1.py#L86-L113) can initiate paid work. [Day locks](../apps/api/app/services/daily_service.py#L129-L153) span provider I/O. [Map queries](../apps/api/app/services/map_service.py) use embeddings. The [Ask limiter](../apps/api/app/rate_limit.py) operates separately in each process. Its client identity depends on proxy handling.
-
-**Required for release.** Keep GETs read-only, bound queues and retries, and release database connections before remote calls. Enforce shared rate and spend limits and independent maintenance controls. Include scheduled work and every provider path.
-
-### 5. Unsupported web dependencies
-
-A production npm audit of the locally resolved tree flagged [Next.js 14.2.35](../apps/web/package.json#L16) at critical severity and its nested PostCSS 8.4.31 at high severity. Applicability depends on platform and features. No exploitability test was performed. [Next.js 14](https://nextjs.org/support-policy) and [Node 20](https://nodejs.org/en/about/previous-releases) are out of support. Neither dependency tree has a committed lockfile.
-
-**Required for release.** Select supported, patched releases, lock both dependency trees, audit the resulting images and run compatibility checks. Block release on unresolved applicable high or critical findings.
-
-### 6. Private reflections
-
-[Ask](../apps/api/app/services/ask_service.py#L58-L79) retains commentary and source selections with prompt storage disabled. [Save](../apps/api/app/routers/v1.py#L149-L161) relies on a UUID. [Sharing](../apps/web/src/components/Reading.tsx#L25-L38) includes personal notes and all questions, even those outside the current view.
-
-**Required for release.** Default to ephemeral private use and source-only sharing. Verify consent, ownership, the exact share preview and redaction in errors, logs and caches. See [privacy](PRIVACY.md).
+The declared threshold was 100 ms p95 with zero errors or restarts. Both synthetic data fingerprints were unchanged. There were no restarts or OOM kills. Host CPU, memory, process and disk limits remain unverified. No load or availability check ran against Echo, SpendZEC or any other real app.
 
 ## Daily regression cases for Cursor
 
-Use a disposable local database, an in-process API client and a fake model. Record attempts and inspect only the test database's lock state. Preserve these cases as automated tests when changing the behavior.
-
-| Case | Observed on the reviewed PR | Acceptance after implementation |
+| Scenario | Earlier behavior | Verified locally |
 |---|---|---|
-| Read an older English entry without a supplement | Zero model calls | Zero writes and calls |
-| Three concurrent Swedish reads of that entry during a simulated timeout | Three attempts in sequence, each holding a day lock. All returned English. | Zero model calls from reads. Return a labeled fallback. Test cooldown and retry separately in the worker. |
-| Read that same day twice in Swedish with a successful fake | One translation cached | Only serve already prepared editions or the fallback |
-| Read missing today with both startup flags disabled | One generation attempt | No generation. Show an unavailable state until the authorized worker publishes. Also test tomorrow, startup, cron and recovery. |
+| Missing today or tomorrow | Generation could start on the first read | 404, zero model calls |
+| Three simultaneous Swedish reads without a supplement | Three sequential attempts on provider failure | Three English fallbacks, zero model calls |
+| Prepared Swedish and English editions | Previously translated on demand when needed | Stored notes only, same pair of readings |
+| Duplicate worker or unavailable provider | Risk of delays and repeated spend | Duplicate day claim denied, existing publication retained, failures counted and cooldown enforced |
 
-The fresh build discards the legacy archive. Keep the missing-day test even if translation is removed. Turning off startup work still leaves the [scheduler](../apps/worker/main.py#L28-L46) active on the reviewed revision.
+## Separate release and product decisions
 
-## Shared domain and future billing
+The owner selected a separate clean candidate. Reader activity and the contents of the old archive have not been independently verified. Preserve the original database and volume. Never assume that they can be deleted. Keep affected material unavailable in a rollback.
 
-The [API](../apps/api/app/main.py#L35-L51) falls back to wildcard origins when the configured list is empty and enables credentials. Its health response includes the environment and reports success without checking corpus readiness. Require explicit browser origins, verified proxy identity, a same-origin production build and separate readiness. Test sibling-origin isolation even if the sites share a parent domain.
+The [release checklist](DEPLOYMENT.md#future-release-checklist) requires separate authorization, effective host limits, an independently verified backup and restore, real embeddings, bilingual review and [network and proxy checks](SUBDOMAIN_DEPLOYMENT.md). No merge or deployment is authorized by a test result.
 
-Before enabling payments, verify signed events against the exact order, provider account, mode, amount, currency and paid period. Test disabled checkout with reconciliation still running, duplicate callbacks, revoked download access and uncertain email delivery. Keep financial and reading data separate. These checks cover planned features.
-
-## Limits of this review
-
-The [future release checklist](DEPLOYMENT.md) requires separate authorization, a tested Gospel Lens backup and evidence from authorized monitoring. The [proxy and browser checks](SUBDOMAIN_DEPLOYMENT.md) must use local doubles during implementation. A passing local test cannot certify the shared VPS. Keep checkout, subscriptions and delivery disabled until their separate acceptance tests and owner approvals are complete.
+[Reader support](READER_SUPPORT.md), subscriptions and email are proposals. They are outside the current release decision. No checkout, paid access or delivery endpoint is active.

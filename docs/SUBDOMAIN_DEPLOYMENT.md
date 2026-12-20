@@ -10,7 +10,7 @@ The intended browser origin is one dedicated HTTPS hostname under `resonancehub.
 |---|---|
 | Web pages and assets | Gospel Lens web on `127.0.0.1:3000` |
 | Approved public API routes under `/api/v1/` | Gospel Lens API on `127.0.0.1:8000` by default. The API host port is configurable. |
-| PostgreSQL | Private application network on container port 5432. The current published host address defaults to `127.0.0.1:5433`. Remove that mapping if no local dependency requires it. |
+| PostgreSQL | Private application network on container port 5432. The candidate publishes no database port. Verify any dependency on the old loopback mapping before cutover. |
 | Admin, schema setup, ingest, map rebuild, internal diagnostics and database traffic | No public route. Keep maintenance outside the HTTP service. |
 
 Reject port conflicts and unexplained overrides. Never reuse another service's listener, broaden a bind, register a wildcard hostname, change the default vhost or enable a parent-domain policy affecting sibling sites. Limit any future proposal to Gospel Lens. A necessary shared infrastructure change requires its own review.

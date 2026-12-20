@@ -1,0 +1,50 @@
+# Gospel Lens candidate rehearsal
+
+**Release remains on hold.** The owner chose a separate clean candidate. Actual readership and retention needs are unverified. Keep the original database, archive, IDs and volume intact. No migration, deletion, VPS operation, payment activation or live provider call is part of this procedure.
+
+## Inputs
+
+Use the [local checks](../README.md#checks) and the [pinned source loader](../apps/api/app/ingest_pipeline.py). The small reconstructed Thomas page exercises the parser and the historical bug. Only the matching publisher snapshots are accepted by the builder.
+
+| Local file | Source | SHA-256 |
+|---|---|---|
+| `web.zip` | [World English Bible USFM](https://ebible.org/Scriptures/eng-web_usfm.zip) | `dfae528874483d02110abf8e3e78a1a9ae395870ba529f461bbdd9bb74374414` |
+| `mattison.html` | [Mattison edition of Thomas](https://www.luminescence-llc.net/gospels/thomas) | `e779861de9f3fdb64263616ed5b3de3c3dd16114f6cb2712e5ab1c58bb85afd7` |
+
+If permission to access public sources is available, the optional separate command `python scripts/prepare_snapshots.py --download --output /absolute/path/to/new-folder` requests only these two URLs. It requires a new directory outside Git and verifies both digests before writing either file. Prefer saved, verified copies. If a publisher changes the files, obtain a separately reviewed edition. Never weaken the checksum checks to make the import pass.
+
+## Offline rehearsal
+
+Use a clean checkout, Python 3.12 with the [locked dependencies](../apps/api/requirements.txt), a verified local Docker socket and the exact PostgreSQL image in [the harness](../scripts/test_isolation.py) already cached. Leave developer environments, live credentials, Docker overrides and remote contexts out of the run. Set `SNAPSHOTS` to the external directory containing the two inputs.
+
+```bash
+PYTHONPATH=apps/api python -m app.check_thomas --input "$SNAPSHOTS/mattison.html"
+TEST_WEB_PATH="$SNAPSHOTS/web.zip" TEST_THOMAS_PATH="$SNAPSHOTS/mattison.html" \
+  python scripts/test_isolation.py -- python -m unittest discover -s tests/integration -v
+```
+
+The default check stops before startup if the engine cannot enforce CPU, memory and process limits. For a **functional test only**, `--fixture-only` before the command separator permits disposable fixtures on an engine without those controllers. It cannot certify resource isolation. Do not run stress tests in that mode. The test process itself runs on the local machine. Use only a trusted test command. Keep UMAP and all builds away from the shared host.
+
+The [integration test](../tests/integration/test_candidate.py) exercises the following sequence.
+
+1. The harness creates three memory-backed PostgreSQL instances with separate credentials, isolated Unix sockets, no external networks and no published ports. It checks access boundaries and monitors an old 57-row fixture and a synthetic neighboring database throughout. It removes only the resources created for this run.
+2. Reject a wrong target or role and verify that an empty database cannot pass. Inject failure after inserting data and check that all application DDL and data roll back.
+3. Build from the pinned snapshots, using **test-only lexical vectors** and a real deterministic UMAP projection. Verify every persisted source, vector association and point. Repeat the build without rebuilding the map or rewriting data.
+4. Exercise both runtime roles, source restrictions, bilingual API results, publication, simultaneous Swedish reads, anonymous Ask, quotas and simulated provider failures. Invalidate a map point at the end and confirm that readiness and public reads close. The synthetic database is discarded.
+5. Check the neighbor's latency and data fingerprints, peak candidate connections and storage, and container restarts. A PostgreSQL probe measures only this local fixture. No HTTP availability, proxy routing or VPS capacity can be inferred for other applications.
+
+## Builder contract
+
+The [offline builder](../apps/api/app/candidate.py) accepts only a private Unix socket on a local PostgreSQL 16 target. It requires an explicit `DATABASE_URL` using the non-superuser owner `gospel_builder`, a matching `--database gospel_candidate_<16 hex digits>`, independent `--marker gospel-lens-local:<same digits>` matching the database comment, and `--web` and `--thomas` paths. The harness provisions the role boundaries and extensions separately. There is no remote target, fallback DSN or reset option.
+
+Verification is the default. Only `--build` permits installation in an empty schema. Corpus tables, permissions, change guards and the versioned readiness manifest commit together after read-back. Existing schemas can only be verified. When an attempt fails, start with a fresh disposable target. Schema version 1 covers new installations only.
+
+- `--synthetic` requires `APP_ENV=test`. It uses 128-dimensional character n-gram vectors under the explicit fixture model. Production readiness rejects synthetic manifests.
+- A future non-synthetic run needs an independently approved offline JSONL export and its SHA-256 via `--vectors` and `--digest`. Use the UUIDs from `source_records`. Each record requires `id`, `input_sha256` for the UTF-8 body, `model`, `version` and a numeric `embedding` array matching configured dimensions. Missing, duplicate, mismatched and malformed results fail. Verify the origin and quality of the export independently. A caller-supplied digest alone cannot establish provenance.
+- The builder makes no provider calls. No production embedding export was generated or approved. A new schema, real vectors, restoration and cutover need their own operator review. See the [release checklist](DEPLOYMENT.md#future-release-checklist).
+
+## Provider controls
+
+All generation and embedding work defaults off. The API and scheduler use separate enable flags and credentials. Both consult one PostgreSQL ledger. Limits apply over a rolling 24 hours. An Ask or Daily reserves two calls and 60 US cents. Map search reserves one call and two cents. Failures still count. Reservations use input size and output token limits plus provider price filters. They are estimates for admission control. Actual invoices require separate verification. Verify routing support and a provider-side hard billing limit before enabling any external work.
+
+At most two jobs can be active, with a global ceiling of 20 starts per minute and six starts per client per minute. Two recent failures pause admission for up to a minute. Short transactions claim work before remote I/O. Jobs time out at 70 seconds, and abandoned claims expire at 90 seconds. A worker must revalidate its claim, corpus and source selection before publishing. Failed days remain unpublished until a later authorized run. Readers cannot start backfills.

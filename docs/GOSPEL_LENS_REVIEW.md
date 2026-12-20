@@ -22,7 +22,9 @@ Whose need would change what you call a good day?
 
 That is where the larger question of meaning belongs. A reader can try something, disagree, or leave with one honest question. These examples illustrate the editorial direction. They were prepared for the demo, independently of the configured model.
 
-## What I found and changed locally
+## Original bilingual review
+
+For the latest safety and privacy changes, see the [security review](SECURITY_REVIEW.md).
 
 | Original behaviour | Why it matters | Change in this branch |
 |---|---|---|
@@ -31,13 +33,13 @@ That is where the larger question of meaning belongs. A reader can try something
 | Four blocks of commentary competed for attention. The example patch asks how yielding might “foster deeper alignment.” | It is difficult to know what to do with that question on a Tuesday morning. | Keep one central reflection visible, offer a modest step, show one question at a time and put deeper commentary behind a disclosure. |
 | The input had a long placeholder and no clear accessible name. The archive only listed dates. The map displayed a 280-character preview as a reading. | Starting, returning and finishing a reading all took unnecessary work. | Add a labelled writing area, editable starters, localised archive search and complete map readings with a keyboard selector. |
 | The interface used the name Gospel Resonance. English strings, headings, errors, shares and dates were scattered across components. | Changing a few labels would leave Swedish readers with a mixed experience. | Use Gospel Lens, centralise both languages, show flags with EN and SV, remember the choice and share one set of reading IDs. |
-| The default Ask flow stored a vector for the private question even when raw text storage was off. | The vector and generated notes can carry personal information. | Stop storing the input vector by default and explain what the service still saves. See [privacy](PRIVACY.md). |
+| The default Ask flow stored a vector for the private question even when raw text storage was off. | The vector and generated notes can carry personal information. | Keep Ask ephemeral and document the separate usage ledger. See [privacy](PRIVACY.md). |
 
 ## Source integrity
 
 **Verify the new corpus offline. Any live check requires separate authorization.** I could not reach the old source URL from this workspace. With the current [publisher’s page for Mark M. Mattison’s public-domain edition](https://www.luminescence-llc.net/gospels/thomas), the previous parser produced 57 records and could associate the wrong body with a heading. The replacement reads the boundaries of all 114 sayings, excludes the colophon and notes, and fails on missing or duplicate numbers. This finding concerns the parser against the current page. Your deployed database may have been imported from different HTML.
 
-The subsequent production report describes 57 odd-numbered rows. See the [historical Thomas investigation](THOMAS_REPAIR.md) for the cause. Follow the [v2.1 implementation prompt](CURSOR_PROMPT.md) to verify a fresh local build. Leave the existing database untouched.
+The subsequent production report describes 57 odd-numbered rows. See the [historical Thomas investigation](THOMAS_REPAIR.md) for the cause. Follow the [implementation prompt](CURSOR_PROMPT.md) to verify a fresh local build. Leave the existing database untouched.
 
 **Swedish editions.** The app matches published [World English Bible](https://ebible.org/eng-web/) references to [Svenska 1917](https://www.biblegateway.com/versions/Svenska-1917-SV1917/). The [GetBible distribution](https://api.getbible.net/v2/translations.json) identifies the source as Projekt Runeberg, release 3.7, and its licence as public domain. The local index can be reproduced with `python scripts/build_swedish_gospels.py`. The app uses published English for Thomas and Swedish commentary about it. I did not verify a reusable Swedish Thomas edition. A reviewed Swedish edition keyed by saying number would close that gap.
 
@@ -51,7 +53,7 @@ These are reference checks. They do not establish that the translations agree wo
 
 ## How to compare models
 
-The original [Grok 4.1 Fast](https://openrouter.ai/x-ai/grok-4.1-fast) has no available provider on OpenRouter at review time. The reported live model is Grok 4.3. Use it as the evaluation baseline. The proposed configuration uses GPT-5.6 Terra for personal reflections and archive translations. GPT-5.6 Sol handles new Daily readings, where one generation serves all readers. A bilingual response costs more output tokens than a single-language response, but switching languages reuses it. See [the candidate settings](../README.md#upgrading-an-existing-installation) for the two model settings and the single-model option.
+The original [Grok 4.1 Fast](https://openrouter.ai/x-ai/grok-4.1-fast) has no available provider on OpenRouter at review time. The reported live model is Grok 4.3. Use it as the evaluation baseline. The proposed configuration uses GPT-5.6 Terra for personal reflections. Automatic archive translations are removed. GPT-5.6 Sol handles new Daily readings, where one generation serves all readers. A bilingual response costs more output tokens than a single-language response, but switching languages reuses it. See [the candidate settings](../README.md#upgrading-an-existing-installation) for the two model settings and the single-model option.
 
 | OpenRouter candidate | Input / 1M tokens | Output / 1M tokens | Example request* |
 |---|---:|---:|---:|
