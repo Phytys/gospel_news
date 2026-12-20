@@ -10,12 +10,12 @@ export function ReadingCard({ tradition, refLabel, text, badge }: ReadingCardPro
   const heading =
     tradition === "canonical"
       ? "Gospels (Matthew, Mark, Luke, or John)"
-      : "Gospel of Thomas (ancient text, not in the Bible)";
+      : "Gospel of Thomas (ancient non-biblical text)";
 
   const provenance =
     tradition === "canonical"
       ? "Published Bible translation \u2014 not written by AI."
-      : "Published translation \u2014 not written by AI.";
+      : "Published translation \u2014 not part of the Bible, not written by AI.";
 
   return (
     <div>
