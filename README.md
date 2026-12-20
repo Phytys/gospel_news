@@ -10,11 +10,20 @@ Reflect on everyday choices through passages from the four Gospels and a saying 
 
 The [candidate rehearsal](docs/CANDIDATE.md) builds a **new local database** from pinned Gospel and Thomas editions. Preserve the existing archive and volume. The original ingest, transfer, patch and map replacement commands are disabled. The API and worker never create a schema on startup.
 
-The API serves verified readings in English and Swedish. Daily GETs never generate or translate. The worker can publish both editions on a schedule when explicitly enabled. Reflect and map search use the shared [admission limits](docs/CANDIDATE.md#provider-controls). Provider calls are disabled by default. An empty Daily model inherits the chat model. Terra for Reflect and Sol for Daily remain candidates for [bilingual evaluation](docs/GOSPEL_LENS_REVIEW.md#how-to-compare-models) against the reported Grok 4.3 baseline.
+The API serves verified readings in English and Swedish. Daily GETs never generate or translate. The worker can publish both editions on a schedule when explicitly enabled. Reflect and map search use the shared [admission limits](docs/CANDIDATE.md#provider-controls). Provider calls are disabled by default.
+
+The [bilingual comparison](docs/CURSOR_EVALUATION.md) selected the same models for English and Swedish. Each request produces both editions.
+
+| Feature | Environment variable | Default |
+|---|---|---|
+| Reflect | `OPENROUTER_CHAT_MODEL` | `openai/gpt-5.6-terra` |
+| Daily | `OPENROUTER_DAILY_MODEL` | `openai/gpt-5.6-sol` |
+
+Missing or blank values use each feature’s own default. Existing nonblank settings override it. To use one model for both, set both variables to the same ID.
 
 ## Checks
 
-For one separately approved comparison, use [Cursor's model evaluation guide](docs/CURSOR_EVALUATION.md). Start with the [verification results and commands](docs/VERIFICATION.md). The [model plan](docs/evidence/plan.json), [retrieval rankings](docs/evidence/e5.json), [image scan](docs/evidence/images.json) and [synthetic restore](docs/evidence/restore.json) can be inspected without access to any server. Release remains on hold.
+Start with the [verification results and commands](docs/VERIFICATION.md). The [model plan](docs/evidence/plan.json), [retrieval rankings](docs/evidence/e5.json), [image scan](docs/evidence/images.json) and [synthetic restore](docs/evidence/restore.json) can be inspected without access to any server. Release remains on hold.
 
 From a clean checkout, use an isolated Python 3.12 environment and Node 24. Install dependencies separately from offline tests. Do not load a developer environment file or real credentials.
 

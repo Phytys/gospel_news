@@ -61,10 +61,7 @@ async def generate_notes(system: str, payload: dict, contract: type[Output]) -> 
         headers["HTTP-Referer"] = settings.openrouter_site_url
     if settings.openrouter_app_title:
         headers["X-Title"] = settings.openrouter_app_title
-    model = settings.openrouter_chat_model
-    if contract is DailyLLMOutput:
-        # Only new shared readings use the override. Archive translations use the chat model.
-        model = (settings.openrouter_daily_model or "").strip() or model
+    model = settings.openrouter_daily_model if contract is DailyLLMOutput else settings.openrouter_chat_model
     body = notes_request(system, payload, contract, model)
     url = f"{settings.openrouter_base_url.rstrip('/')}/chat/completions"
     async with httpx.AsyncClient(timeout=35.0, follow_redirects=False, trust_env=False) as client:

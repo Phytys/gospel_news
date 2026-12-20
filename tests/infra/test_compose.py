@@ -135,3 +135,12 @@ class ComposeTest(unittest.TestCase):
         services = render(PROVIDER_ENABLED="true")["services"]
         self.assertEqual(services["api"]["environment"]["PROVIDER_ENABLED"], "true")
         self.assertEqual(services["worker"]["environment"]["PROVIDER_ENABLED"], "false")
+
+    def test_bilingual_writing_models(self):
+        for config in (self.config, render(OPENROUTER_CHAT_MODEL="", OPENROUTER_DAILY_MODEL="")):
+            services = config["services"]
+            self.assertEqual(services["api"]["environment"]["OPENROUTER_CHAT_MODEL"], "openai/gpt-5.6-terra")
+            self.assertEqual(services["worker"]["environment"]["OPENROUTER_DAILY_MODEL"], "openai/gpt-5.6-sol")
+        services = render(OPENROUTER_CHAT_MODEL="test/reflect", OPENROUTER_DAILY_MODEL="test/daily")["services"]
+        self.assertEqual(services["api"]["environment"]["OPENROUTER_CHAT_MODEL"], "test/reflect")
+        self.assertEqual(services["worker"]["environment"]["OPENROUTER_DAILY_MODEL"], "test/daily")

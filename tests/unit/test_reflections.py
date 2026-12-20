@@ -1,6 +1,7 @@
 """Run from the root with PYTHONPATH=apps/api python -m unittest discover -s tests/unit."""
 
 import json
+import os
 import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -14,7 +15,7 @@ from app.openrouter_client import generate_notes, response_schema
 from app.prompts_contracts import AskLLMOutput, DailyLLMOutput, DailyNotes
 from app.readings import CONFIG, candidates, reading
 from app.routers.v1 import AskIn
-from app.settings import settings
+from app.settings import Settings, settings
 
 
 def notes():
@@ -132,32 +133,37 @@ class Provider(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.enterContext(patch.object(settings, "provider_enabled", True))
 
-    async def test_daily_model_override_only_applies_to_new_readings(self):
+    async def test_bilingual_writing_defaults_and_independent_overrides(self):
         payload = {"canonical": [{"id": "c1"}, {"id": "c2"}], "thomas": [{"id": "t1"}]}
         notes_today = dict(**notes(), daily_rationale_text="Today")
         daily = dict(selected_canonical_id="c1", selected_thomas_id="t1", en=notes_today, sv=notes_today)
         chat = "openai/gpt-5.6-terra"
         shared = "openai/gpt-5.6-sol"
-        for contract, output, override, expected in [
-            (AskLLMOutput, ask(), shared, chat),
-            (DailyNotes, notes_today, shared, chat),
-            (DailyLLMOutput, daily, shared, shared),
-            (DailyLLMOutput, daily, None, chat),
-            (DailyLLMOutput, daily, "  ", chat),
+        override = "openai/gpt-5.4-mini"
+        for contract, output, env, expected in [
+            (AskLLMOutput, ask(), {}, chat),
+            (DailyLLMOutput, daily, {}, shared),
+            (DailyNotes, notes_today, {}, chat),
+            (AskLLMOutput, ask(), {"OPENROUTER_CHAT_MODEL": "", "OPENROUTER_DAILY_MODEL": override}, chat),
+            (DailyLLMOutput, daily, {"OPENROUTER_CHAT_MODEL": override, "OPENROUTER_DAILY_MODEL": "  "}, shared),
+            (AskLLMOutput, ask(), {"OPENROUTER_CHAT_MODEL": override}, override),
+            (DailyLLMOutput, daily, {"OPENROUTER_DAILY_MODEL": override}, override),
         ]:
-            with self.subTest(contract=contract.__name__, override=override):
+            with self.subTest(contract=contract.__name__, env=env):
+                with patch.dict(os.environ, env, clear=True):
+                    config = Settings(provider_enabled=True, openrouter_api_key="test-key-for-mock-only",
+                                      provider_daily_calls=2, provider_daily_cents=100)
                 response = httpx.Response(
                     200, request=httpx.Request("POST", "https://example.test"),
                     json={"choices": [{"message": {"content": json.dumps(output)}}]},
                 )
                 with (
-                    patch.object(settings, "openrouter_api_key", "test"),
-                    patch.object(settings, "openrouter_chat_model", chat),
-                    patch.object(settings, "openrouter_daily_model", override),
+                    patch("app.openrouter_client.settings", config),
                     patch.object(httpx.AsyncClient, "post", return_value=response) as post,
                 ):
                     _, model = await generate_notes("System", payload, contract)
                 body = post.call_args.kwargs["json"]
+                post.assert_awaited_once()
                 self.assertEqual(body["model"], expected)
                 self.assertEqual(model, expected)
                 self.assertEqual(body["reasoning"], {"effort": "low"})

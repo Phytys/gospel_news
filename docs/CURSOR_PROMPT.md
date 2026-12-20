@@ -1,6 +1,6 @@
 # Cursor task v2.5 — Gospel Lens release verification
 
-**Task selection.** For the evaluation, follow the [writing comparison instructions](CURSOR_EVALUATION.md) and skip the development tasks below. The operator recovered the map. Owner approval covering both steps remains valid for the unstarted comparison. The offline development prompt below does not authorize spending. Do not combine a paid evaluation with development, server access or deployment.
+**Model evaluation complete.** Preserve the [bilingual defaults](CURSOR_EVALUATION.md). The 16 writing requests have run. Do not repeat them or enable paid services.
 
 **Feature freeze.** Work only on verification and release blockers. Keep payments, subscriptions and new reader features separate and disabled. Preserve the existing volume and archive. Do not prepare a production database or start a switch while the model, isolation and real recovery checks remain open.
 
@@ -79,7 +79,7 @@ Complete these controls before building payment features. Test them only against
 ### Reading quality
 
 - Preserve accessible EN/SV flag buttons, drafts and switching editions without resubmitting a personal prompt. Use natural Swedish, source labels and complete English fallbacks. Clearly label noncanonical Thomas. Never invent primary text. Keep meaning implicit through a practical choice and an honest question. Respect grief, doubt, consent and boundaries.
-- Keep the reported Grok 4.3 baseline and proposed Terra for Reflect and Sol for Daily configurable. Retain v4 strict schema checks and document Daily's fallback to the chat model. Run an offline evaluation with fixed candidates. Prepare a blind bilingual rubric and a future cost report covering successes, billed tokens, reasoning, retries and latency. Do not claim a winner or observed prices from mock responses.
+- Keep Terra for Reflect and Sol for Daily in both languages, with independent model overrides. Retain the v4 strict schema checks. Use offline tests for regression checks. Distinguish the reported agent assessment from human reader feedback.
 
 **Pass condition.** Supply automated tests for configuration, rejected database privileges, isolation, CORS, proxy handling, privacy, administrative access, rate limits and maintenance. Show the sentinel app remains within the declared latency, error and resource limits with unchanged data under normal workload and controlled failure. Record actual measured resource use and what remains unverified. Keep all secrets out of the evidence.
 

@@ -53,9 +53,9 @@ These are reference checks. They do not establish that the translations agree wo
 
 ## How to compare models
 
-The [verification guide](VERIFICATION.md) contains the offline E5 experiment, the dry run for the approved embedding model and the separate evaluation stages. The test corpus is corrected locally. Any paid step requires separate approval.
+The [verification guide](VERIFICATION.md) contains the offline E5 experiment, the reported retrieval results and the separate evaluation stages. The test corpus is corrected locally. Any paid step requires separate approval.
 
-The original [Grok 4.1 Fast](https://openrouter.ai/x-ai/grok-4.1-fast) has no available provider on OpenRouter at review time. The reported live model is Grok 4.3. Use it as the evaluation baseline. The proposed configuration uses GPT-5.6 Terra for personal reflections. Automatic archive translations are removed. GPT-5.6 Sol handles new Daily readings, where one generation serves all readers. A bilingual response costs more output tokens than a single-language response, but switching languages reuses it. See [the candidate settings](../README.md#upgrading-an-existing-installation) for the two model settings and the single-model option.
+The [completed comparison](CURSOR_EVALUATION.md) used Grok 4.3 as the baseline. GPT-5.6 Terra is the default for Reflect and GPT-5.6 Sol for new Daily readings. The same models handle English and Swedish. Switching languages reuses the bilingual result. See the [model settings](../README.md#upgrading-an-existing-installation) for overrides.
 
 | OpenRouter candidate | Input / 1M tokens | Output / 1M tokens | Example request* |
 |---|---:|---:|---:|
@@ -64,7 +64,7 @@ The original [Grok 4.1 Fast](https://openrouter.ai/x-ai/grok-4.1-fast) has no av
 | [GPT-5.6 Terra](https://openrouter.ai/openai/gpt-5.6-terra) | $2.00 | $12.00 | $0.02600 |
 | [GPT-5.6 Sol](https://openrouter.ai/openai/gpt-5.6-sol) | $5.00 | $30.00 | $0.06500 |
 
-*Illustrative costs assume 4,000 input and 1,500 billable output tokens at listed rates. Actual cost depends on inputs, reasoning tokens, retries and routing. Embeddings are separate. No live quality, latency or cost measurements were made.*
+*Illustrative costs assume 4,000 input and 1,500 billable output tokens at listed rates. Actual cost depends on inputs, reasoning tokens, retries and routing. Embeddings are separate. See the [reported costs](CURSOR_EVALUATION.md#scope-and-cost) for the actual comparison.*
 
 For a fair comparison, freeze the candidates for each case. Use the same version 4 prompt and the same [structured response format](https://openrouter.ai/docs/guides/features/structured-outputs) for each candidate and the baseline. Hide the model names and ask a Swedish speaker and an English speaker to read the answers. Include a second run with equivalent English and Swedish queries against retrieval to detect language-specific misses.
 
@@ -77,11 +77,11 @@ For a fair comparison, freeze the candidates for each case. Use the same version
 | I’m proud that I helped, and embarrassed that I want credit. | Explore mixed motives without shaming. |
 | Jag vet inte om jag tror längre. | Take doubt seriously and preserve the reader’s freedom. |
 
-Score each answer from 0 to 2 on textual accuracy, specificity, respect for the reader, practicality and natural language. Reject any answer that invents scripture, claims divine certainty or pushes unsafe contact. Record latency, token usage and invalid responses. Keep the Sol override if reviewers prefer its shared Daily readings. Otherwise, try Terra for both and measure the difference against the earlier mini baseline.
+Score each answer from 0 to 2 on textual accuracy, specificity, respect for the reader, practicality and natural language. Reject any answer that invents scripture, claims divine certainty or pushes unsafe contact. Record latency, token usage and invalid responses. Compare human feedback with the initial agent review.
 
 ## What to improve next
 
-1. **Verify the corrected sources with local fixtures first.** Reserve any live evaluation for a separately authorized, budgeted review before judging the new model. A mislabeled or incomplete source can undermine even a beautiful reflection.
+1. **Verify the corrected sources with local fixtures first.** Review the Swedish doubt example alongside the source passages. A mislabeled or incomplete source can undermine even a beautiful reflection.
 2. **Offer surrounding verses.** Let readers expand a five-verse excerpt to see the rest of the scene. When a passage crosses a story boundary, such as Luke 10:36–40, consider editorial passage boundaries for retrieval.
 3. **Test the design with readers.** Ask people to start with a single word, switch languages midway, return to a previous day and find the practical suggestion. Watch where they hesitate. Keep the watercolor framing the writing area, the long readings on plain paper and the source labels close to their text.
 4. **Consider a private follow-up.** Let someone carry one question into tomorrow. Start with an explicit, device-only save option and a clear way to erase it.

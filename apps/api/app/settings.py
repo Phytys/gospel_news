@@ -4,7 +4,7 @@ from ipaddress import ip_address
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     openrouter_site_url: str | None = None
     openrouter_app_title: str | None = None
     openrouter_chat_model: str = "openai/gpt-5.6-terra"
-    openrouter_daily_model: str | None = None
+    openrouter_daily_model: str = "openai/gpt-5.6-sol"
     openrouter_embed_model: str = "openai/text-embedding-3-large"
     openrouter_embed_dimensions: int = Field(default=1536, ge=1, le=3072)
     embedding_version: str = "v1"
@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     trusted_hosts: str = "127.0.0.1,localhost,testserver"
     trusted_proxies: str = ""
     cors_origins: str = ""
+
+    @field_validator("openrouter_chat_model", "openrouter_daily_model")
+    @classmethod
+    def writing_model(cls, value: str, info: ValidationInfo) -> str:
+        return value.strip() or cls.model_fields[info.field_name].default
 
     @property
     def hosts(self):
