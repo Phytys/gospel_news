@@ -44,7 +44,8 @@ class ProviderVectors(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_return_in_input_order_and_use_configured_request(self):
-        self.respond({"data": [{"index": 1, "embedding": [3, 4]}, {"index": 0, "embedding": [1, 2]}]})
+        self.respond({"model": "fixture/model",
+                      "data": [{"index": 1, "embedding": [3, 4]}, {"index": 0, "embedding": [1, 2]}]})
         self.assertEqual(await embed_texts(["A", "B"]), [[1, 2], [3, 4]])
         self.assertEqual(self.post.call_args.args[0], "https://provider.test/v1/embeddings")
         self.assertEqual(self.post.call_args.kwargs["json"], {
@@ -55,10 +56,29 @@ class ProviderVectors(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.client.call_args.kwargs["follow_redirects"], False)
 
     async def test_single_vector_and_redirect(self):
-        self.respond({"data": [{"index": 0, "embedding": [1, 2]}]})
+        self.respond({"model": "fixture/model", "data": [{"index": 0, "embedding": [1, 2]}]})
         self.assertEqual(await embed_text("A"), [1.0, 2.0])
         self.respond({}, 307)
         with self.assertRaises(httpx.HTTPStatusError):
+            await embed_text("A")
+
+    async def test_accept_only_the_requested_embedding_model_and_exact_native_name(self):
+        data = [{"index": 0, "embedding": [1, 2]}]
+        native = "text-embedding-3-large"
+        with patch.object(settings, "openrouter_embed_model", "openai/" + native):
+            for name in (native, "openai/" + native):
+                self.respond({"model": name, "data": data})
+                self.assertEqual(await embed_text("A"), [1.0, 2.0])
+            self.respond({"data": data})
+            with self.assertRaisesRegex(ValueError, "model"):
+                await embed_text("A")
+            for name in (None, "", 42, [native], "text-embedding-3-small", "other/" + native,
+                         native + "-extra", native + " ", "openai/" + native + ":free"):
+                self.respond({"model": name, "data": data})
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, "model"):
+                    await embed_text("A")
+        self.respond({"model": native, "data": data})
+        with self.assertRaisesRegex(ValueError, "model"):
             await embed_text("A")
 
     async def test_reject_partial_or_malformed_batch(self):
@@ -73,7 +93,7 @@ class ProviderVectors(unittest.IsolatedAsyncioTestCase):
             responses.append({"data": [a, {**b, "embedding": vector}]})
         for response in responses:
             with self.subTest(response=response), self.assertRaises(ValueError):
-                self.respond(response)
+                self.respond({"model": "fixture/model", **response} if isinstance(response, dict) else response)
                 await embed_texts(["a", "b"])
 
     async def test_reject_invalid_inputs_before_sending(self):

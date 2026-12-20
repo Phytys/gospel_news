@@ -14,6 +14,14 @@ MAX_DIMENSIONS = 16_000
 MAX_BATCH_SIZE = 128
 
 
+def embedding_model_matches(requested: str, reported: object) -> bool:
+    """Only this OpenRouter ID may also be returned as its native OpenAI name."""
+    return isinstance(reported, str) and bool(reported.strip()) and (
+        reported == requested
+        or (requested == "openai/text-embedding-3-large" and reported == "text-embedding-3-large")
+    )
+
+
 def _check_dimensions(dimensions: int) -> None:
     if type(dimensions) is not int or not 1 <= dimensions <= MAX_DIMENSIONS:
         raise ValueError("Invalid embedding dimensions")
@@ -79,8 +87,10 @@ async def embed_texts(texts: list[str]) -> list[list[float]]:
 def parse_embeddings(payload: dict, request: dict) -> list[list[float]]:
     model, texts, dimensions = request["model"], request["input"], request["dimensions"]
 
-    if not isinstance(payload, dict) or "error" in payload or payload.get("model", model) != model:
+    if not isinstance(payload, dict) or "error" in payload:
         raise ValueError("Unexpected embedding response")
+    if not embedding_model_matches(model, payload.get("model")):
+        raise ValueError("Unconfirmed embedding model")
     items = payload.get("data")
     if not isinstance(items, list) or len(items) != len(texts):
         raise ValueError("Embedding count mismatch")

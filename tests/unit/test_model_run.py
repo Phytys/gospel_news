@@ -88,6 +88,47 @@ class SpendingGuards(unittest.TestCase):
             self.assertEqual(json.loads(log.getvalue())["cost_usd"], "0.04")
             self.assertNotIn("private", log.getvalue())
 
+    def test_native_embedding_label_records_both_names_and_keeps_canonical_identity(self):
+        body = next(v.batches(["test passage"]))
+        payload = dict(model="text-embedding-3-large",
+                       usage=dict(prompt_tokens=1000, total_tokens=1000, cost=0.00013),
+                       data=[dict(index=0, embedding=[1] + [0]*1535)])
+        with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload))) as client:
+            log = io.StringIO()
+            run = Run(client, log, 1, 2)
+            vectors = run.send(body, lambda data: v.parse_embeddings(data, body))
+            self.assertEqual(len(vectors[0]), 1536)
+            entry = json.loads(log.getvalue())
+            self.assertEqual((entry["model"], entry["reported_model"]), (v.MODEL, payload["model"]))
+            self.assertEqual(entry["cost_usd"], "0.00013")
+            self.assertEqual(run.by_model[v.MODEL]["calls"], 1)
+
+    def test_unconfirmed_model_stops_once_with_safe_diagnostics(self):
+        for fields, reason in [({}, "missing"), ({"model": None}, "invalid"),
+                               ({"model": "openai/text-embedding-3-small"}, "mismatch"),
+                               ({"model": "secret echo\nprivate"}, "mismatch")]:
+            payload = dict(usage=dict(prompt_tokens=1, total_tokens=1, cost=0.001), **fields)
+            with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload))) as client:
+                log = io.StringIO()
+                run = Run(client, log, 1, 2)
+                with self.assertRaises(ValueError):
+                    run.send(next(v.batches(["private"])), lambda data: self.fail("unexpected vector"))
+                entry = json.loads(log.getvalue())
+                self.assertEqual((entry["model_check"], run.remaining), (reason, 0))
+                self.assertNotIn("secret", log.getvalue())
+                self.assertNotIn("private", log.getvalue())
+                if fields.get("model") == "openai/text-embedding-3-small":
+                    self.assertEqual(entry["reported_model"], fields["model"])
+
+    def test_chat_snapshot_must_match_the_requested_model(self):
+        payload = dict(model="openai/gpt-5.6-sol-20260709", choices=[dict(finish_reason="stop")],
+                       usage=dict(prompt_tokens=1, total_tokens=2, completion_tokens=1, cost=0.001))
+        with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload))) as client:
+            run = Run(client, io.StringIO(), 2, 60)
+            run.send({"model": v.DAILY}, lambda data: data)
+            with self.assertRaisesRegex(ValueError, "Unexpected model"):
+                run.send({"model": v.REFLECT}, lambda data: data)
+
     def test_batch_boundaries_measure_utf8_bytes_and_item_count(self):
         texts = ["å"*8000, "X"] + ["y"]*128
         self.assertEqual([len(x["input"]) for x in v.batches(texts)], [1, 128, 1])
@@ -129,6 +170,7 @@ class ModelWorkflow(unittest.TestCase):
         if "input" in body:
             self.assertEqual(request.url.path, "/api/v1/embeddings")
             self.assertEqual(body["dimensions"], 1536)
+            result["model"] = "text-embedding-3-large"
             result["data"] = [dict(index=i, embedding=[i+1]+[0]*1535)
                               for i in reversed(range(len(body["input"])))]
         else:

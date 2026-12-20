@@ -17,7 +17,9 @@ import sys
 import numpy as np
 
 from app.candidate import imported_vectors, input_hash, source_records
-from app.embeddings import MAX_BATCH_SIZE, embedding_request, parse_embeddings, validate_vector
+from app.embeddings import (
+    MAX_BATCH_SIZE, embedding_model_matches, embedding_request, parse_embeddings, validate_vector,
+)
 from app.ingest_pipeline import WEB_SHA256, THOMAS_ARTICLE_SHA256
 from app.openrouter_client import notes_request, parse_notes
 from app.prompts_contracts import AskLLMOutput, DailyLLMOutput
@@ -123,6 +125,7 @@ def check_receipt(folder, manifest, calls):
     for entry in entries:
         cost = Decimal(entry["cost_usd"])
         require(entry["status"] == "validated" and entry["model"] == MODEL
+                and embedding_model_matches(MODEL, entry.get("reported_model"))
                 and entry["reserved_cents"] == 2 and cost.is_finite() and 0 <= cost*100 <= 2,
                 "Invalid embedding usage record")
         total += cost

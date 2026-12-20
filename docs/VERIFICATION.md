@@ -1,6 +1,6 @@
 # Gospel Lens verification
 
-**Hold the release.** These are local results for PR #1. The original database and archive remain in place. There has been no production restore, VPS measurement, deployment or billed model run. Do not copy the WSL working tree to the server.
+**Hold the release.** These are local results for PR #1. The original database and archive remain in place. There has been no production restore, VPS measurement or deployment. Do not copy the WSL working tree to the server.
 
 | Question | Reproducible evidence | What remains open |
 |---|---|---|
@@ -9,6 +9,12 @@
 | Will the proposed models write useful notes? | [Offline plan](evidence/plan.json), [mock round trip](../tests/unit/test_model_run.py) and [review rubric](../scripts/review_reflections.py). | No real response, schema acceptance, cost or language score yet. Human editorial review is required. |
 | Are the images ready? | [Grype results by image and package](evidence/images.json). The [updated bases](CONTAINERS.md#base-image-decisions) removed the ten patchable database matches and the web glibc Critical ID. | Review 3 distinct Critical and 32 distinct High advisory IDs. Web High matches rose from 28 to 60. No remaining High or Critical fixes were listed in this scan. Repeat on the final artifacts. |
 | Are other apps protected? | [Fixture observation](evidence/restore.json) and [offline monitoring comparator](HEADROOM.md). | The local Docker engine cannot enforce the requested cgroups. No production capacity, proxy, disk quota or outbound restriction has been verified. |
+
+## First provider attempt
+
+The operator reported one billed embedding response on `776f504`. Model verification stopped the run before any vectors were saved. The log recorded the requested ID only. The returned name is unknown. No real retrieval, map or bilingual comparison followed.
+
+The runner and API now recognize the [OpenRouter ID](https://openrouter.ai/api/v1/embeddings/models) `openai/text-embedding-3-large` and the [native OpenAI ID](https://developers.openai.com/api/docs/models/text-embedding-3-large) `text-embedding-3-large` for that same request. The export keeps the qualified ID. The comparison also recognizes each chat model’s specific [canonical slug](https://openrouter.ai/api/v1/models). Offline tests covered these names and rejected mismatches. Only a separately authorized run can verify the actual provider responses.
 
 ## Repeat the offline checks
 

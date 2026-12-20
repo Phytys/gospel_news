@@ -10,13 +10,22 @@ from decimal import Decimal
 import getpass
 import json
 import os
+import re
 import sys
 import time
 import warnings
 
 import httpx
 
+from app.embeddings import embedding_model_matches
+
 API = "https://openrouter.ai/api/v1"
+# Specific canonical_slug values from OpenRouter's public model catalog.
+CHAT_SNAPSHOTS = {
+    "openai/gpt-5.6-terra": "openai/gpt-5.6-terra-20260709",
+    "openai/gpt-5.6-sol": "openai/gpt-5.6-sol-20260709",
+    "x-ai/grok-4.3": "x-ai/grok-4.3-20260430",
+}
 
 
 class EvaluationBlocked(ValueError):
@@ -108,7 +117,22 @@ class Run:
             for key in ("prompt_tokens", "total_tokens") + (() if embed else ("completion_tokens",)):
                 require(type(usage[key]) is int and usage[key] >= 0, "Missing token count")
                 event[key] = usage[key]
-            require(data.get("model") == body["model"], "Unconfirmed model")
+            reported = data.get("model")
+            if not isinstance(reported, str) or not reported.strip():
+                event["model_check"] = "missing" if "model" not in data else "invalid"
+                raise EvaluationBlocked("Provider omitted a valid model name")
+            expected = body["model"]
+            if embed:
+                matches = embedding_model_matches(expected, reported)
+            else:
+                matches = reported in (expected, CHAT_SNAPSHOTS.get(expected))
+            # Never log arbitrary provider text, even on an HTTP 200 mismatch.
+            if matches or re.fullmatch(
+                r"(?:(?:openai|x-ai)/)?(?:text-embedding|gpt|grok)-[0-9][a-z0-9.-]{0,48}", reported
+            ):
+                event["reported_model"] = reported
+            event["model_check"] = "confirmed" if matches else "mismatch"
+            require(matches, "Unexpected model name. Check the private usage log")
             if not embed:
                 require(data["choices"][0]["finish_reason"] == "stop", "Incomplete answer")
             event["status"] = "invalid_response"

@@ -12,6 +12,8 @@ The [script](../scripts/evaluate.sh) creates a private work directory, installs 
 
 **The fixed plan reserves $10.82.** It covers 4,684 texts, 38 queries, an offline map, six Terra reflections, two Sol dailies and eight matched Grok 4.3 comparisons. A reset never adds requests to the 77 planned. The [key check](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key) verifies available credit before each paid stage. The BYOK switch controls accounting. The runner stops on reported BYOK billing, invalid costs, mismatched model, an invalid answer or a failed source check. A rejected or interrupted request may still cost money. Never automatically retry or start a second run. Reconcile private usage logs with OpenRouter and revoke the temporary key after the attempt.
 
+If a model check stops the run, review `model_check` and any `reported_model` in the private stage usage log. Share only the reason and a safe model identifier. Do not retry without fresh approval. The first attempt on `776f504` already consumed its authorization.
+
 ## Review and report
 
 1. Open `results/summary.json` under the printed private work directory. Check the total reported cost against provider activity, the 77 requests, per-model usage and elapsed times, 4,684 map points and 114 Thomas points. Check the retrieval ranks and candidate lists in `analyze/retrieval.json`, including grief, rent, unsafe contact, doubt, recognition and time with loved ones. Inspect the map. A reference outside the shortlist is a reason to examine alternatives.
