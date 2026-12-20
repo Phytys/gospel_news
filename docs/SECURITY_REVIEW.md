@@ -19,16 +19,16 @@ The [rehearsal instructions](CANDIDATE.md) reproduce the checks. The final fixtu
 
 - The original parser reproduced 57 odd labels on the reconstructed fixture. All 114 corrected title and body fingerprints matched the independent SQL reference. The candidate had 3,778 Gospel verses, 792 canonical passages and 114 Thomas sayings. It had 4,684 vectors and 4,684 map points. The API returned all 114 Thomas references, with hidden treasure at 109. Svenska 1917 covered 779 of 792 passages and 3,764 of 3,778 verses.
 - The [database test](../tests/integration/test_candidate.py) rejected the wrong role and marker. An injected verification failure rolled back both schema and rows. A repeated build returned the same revision without rebuilding. The runtime denied writes to primary tables and refused a synthetic manifest in production mode. Removing a test map point closed readiness and public reads. The fixture databases were removed after the rehearsal.
-- The [verification run](VERIFICATION.md) passed 82 unit tests, 10 isolation guard tests, 19 infrastructure checks including five Compose tests, and separate build and restore phases of the same PostgreSQL integration test. A separate [offline full-model rehearsal](../tests/evaluation/test_full.py) ran the 77-request plan with 1,536-dimensional lexical vectors, real UMAP and simulated responses. It then reused the export for a separate 16-request comparison without repeating embeddings or UMAP. The web production build, type checks and [headless browser journeys](../tests/web/privacy.py) at 320 and 1,280 pixels passed. Local container smoke checks covered non-root application processes. See the [build and image checks](CONTAINERS.md) for scope.
+- The [verification run](VERIFICATION.md) passed 82 unit tests, 12 isolation guard tests, 19 infrastructure checks including five Compose tests, and separate build and restore phases of the same PostgreSQL integration test. A separate [offline full-model rehearsal](../tests/evaluation/test_full.py) ran the 77-request plan with 1,536-dimensional lexical vectors, real UMAP and simulated responses. It then reused the export for a separate 16-request comparison without repeating embeddings or UMAP. The web production build, type checks and [headless browser journeys](../tests/web/privacy.py) at 320 and 1,280 pixels passed. Local container smoke checks covered non-root application processes. See the [build and image checks](CONTAINERS.md) for scope.
 - The engine reported no cgroup driver. The strict gate stopped before startup. The following measurements come from the [latest fixture-only build and recovery test](evidence/restore.json), with no external network on the disposable database containers. The test process ran on the development machine. A synthetic database query does not measure another web app's behavior.
 
 | Phase | Neighbor samples | p95 query latency | Errors | Sampled peak candidate DB and WAL | Sampled peak clients |
 |---|---:|---:|---:|---:|---:|
-| Before build | 20 | 1.09 ms | 0 | 24 MiB | 1 |
-| During build | 1,195 | 0.40 ms | 0 | 65 MiB | 6 |
-| After build | 20 | 0.19 ms | 0 | 65 MiB | 1 |
-| Backup and restore | 20 | 2.62 ms | 0 | 49 MiB | 2 |
-| Restored API checks | 20 | 0.25 ms | 0 | 49 MiB | 2 |
+| Before build | 20 | 0.50 ms | 0 | 24 MiB | 1 |
+| During build | 1,351 | 0.37 ms | 0 | 65 MiB | 3 |
+| After build | 20 | 1.46 ms | 0 | 65 MiB | 1 |
+| Backup and restore | 20 | 0.38 ms | 0 | 49 MiB | 2 |
+| Restored API checks | 20 | 0.18 ms | 0 | 49 MiB | 2 |
 
 The declared threshold was 100 ms p95 with zero errors or restarts. Both synthetic data fingerprints were unchanged. There were no restarts or OOM kills. Host CPU, memory, process and disk limits remain unverified. No load or availability check ran against Echo, SpendZEC or any other real app.
 

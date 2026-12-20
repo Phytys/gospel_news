@@ -72,8 +72,12 @@ def preflight(fixture_only, image=""):
     require(SOCKET.is_socket(), "Local Docker socket is unavailable")
     info = json.loads(docker("info", "--format", "{{json .}}"))
     if not fixture_only:
-        require(all(info.get(k) for k in ("MemoryLimit", "CPUCfsQuota", "PidsLimit"))
-                and info.get("CgroupVersion") == "2",
+        # Docker 29 reports CpuCfsQuota. Older clients use CPUCfsQuota.
+        # Missing, conflicting or non-boolean capabilities must still fail closed.
+        quota_flags = [info[k] for k in ("CpuCfsQuota", "CPUCfsQuota") if k in info]
+        require(quota_flags and all(flag is True for flag in quota_flags)
+                and info.get("MemoryLimit") is True and info.get("PidsLimit") is True
+                and info.get("CgroupVersion") == "2" and info.get("CgroupDriver") in ("systemd", "cgroupfs"),
                 "Enforced cgroup v2 CPU, memory and PID limits unavailable. "
                 "Only --fixture-only correctness tests are possible here.")
     require(re.fullmatch(r"sha256:[0-9a-f]{64}", image), "Use the full reviewed local database image ID")
@@ -167,7 +171,7 @@ class Fixture:
             cpu, mem, pids = docker("exec", self.id, "cat", "/sys/fs/cgroup/cpu.max",
                                    "/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/pids.max").splitlines()
             quota, period = cpu.split()
-            require(quota != "max" and int(quota) <= int(period) and mem == str(MEMORY)
+            require(quota != "max" and 0 < int(quota) <= int(period) and mem == str(MEMORY)
                     and pids == str(PIDS), "Missing effective cgroup bounds")
 
     async def connect(self, user="postgres", password=None):

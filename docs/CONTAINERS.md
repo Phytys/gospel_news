@@ -43,6 +43,21 @@ uvx pip-audit --disable-pip --require-hashes -r apps/api/requirements.txt
 
 For intentional dependency updates, edit the corresponding `.in` files in `apps/api` and run the two commands recorded at the top of their generated files, runtime first. Recheck both locks, run the test suites, and rebuild and scan the final images.
 
+## WSL candidate checks
+
+The operator reported these local builds of `4ed7a34`. The [checked-in scan](evidence/images.json) and [restore](evidence/restore.json) belong to an earlier build. Keep the existing pin until the replacement has its own matching reports. Never relabel an old report with a new image ID.
+
+| Service | Reported WSL image ID |
+|---|---|
+| API | `sha256:2d6fbbbfb7b9ad1bbbb9054e331367e45ebf8b0ca6ec2be2bb4e1b207b789645` |
+| Worker | `sha256:41156c296b2f3b75fc84c588d9c68b960752d0f5892b98b2009820654c481d77` |
+| Web | `sha256:1a87629f0259075f02bed73c80786fa7553e3c31a2760644df4ffd7e8553503d` |
+| Database | `sha256:559e6a8d3b44c30e778a55b4d7fb23642f94084bed1a1128e77050bcabfb7e56` |
+
+1. Use a disposable clean PR checkout on the WSL workstation. Confirm the local socket, the four full IDs and unchanged image inputs since `4ed7a34`. Stop on a mismatch. Set `DB_IMAGE` to the database ID above and change only this disposable checkout’s `db.image` to match. Do not start Compose.
+2. Run the [strict restore drill](CANDIDATE.md#backup-and-restore-drill) without `--fixture-only`. Require exit 0, two identical verified corpus summaries, and the final `RESTORE_EVIDENCE` line after cleanup. Keep the actual command and the matching corpus summary as `command` and `verified_before_and_after` in the new report.
+3. Separately [scan all four images](#repeat-the-scan) by the full IDs above. Exit 2 still requires security review. Keep the resulting JSON, strict restore report and candidate pin together in the disposable checkout. Run `python -m unittest discover -s tests/infra -v` against them. Report mismatches and unresolved advisories. Do not accept exceptions, deploy or touch the VPS.
+
 ## Image scan
 
 **Review required.** Grype 0.124.0 scanned all four Linux amd64 filesystems using the same advisory database as the [previous scan](https://github.com/Phytys/gospel_news/blob/8bc400093907e21ec98bb0802dc48da511edbc62/docs/evidence/images.json), built on 2026-12-20 at 06:18 UTC. The [new inventory](evidence/images.json) records the exact image IDs, scanner details and package matches. Across the four images, distinct Critical advisory IDs fell from 4 to 3 and distinct High IDs fell from 40 to 32. All remaining matches at these severities involve Debian packages. Grype lists no fixes for them in this snapshot. No finding was suppressed.

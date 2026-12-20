@@ -12,6 +12,54 @@ IMAGE = "sha256:" + "1" * 64
 
 
 class Preflight(unittest.TestCase):
+    @patch.dict(os.environ, {}, clear=True)
+    @patch.object(runner, "ROOT")
+    @patch.object(runner, "SOCKET")
+    @patch.object(runner, "docker")
+    def test_strict_quota_capabilities_across_docker_versions(self, docker, socket, root):
+        root.__truediv__.return_value.exists.return_value = False
+        socket.is_socket.return_value = True
+        info = dict(ServerVersion="29.0.0", CgroupVersion="2", CgroupDriver="systemd",
+                    MemoryLimit=True, PidsLimit=True)
+        for flags in (dict(CpuCfsQuota=True), dict(CPUCfsQuota=True, CgroupDriver="cgroupfs"),
+                      dict(CpuCfsQuota=True, CPUCfsQuota=True)):
+            with self.subTest(flags=flags):
+                docker.reset_mock()
+                docker.side_effect = [json.dumps({**info, **flags}), IMAGE]
+                runner.preflight(False, IMAGE)
+                self.assertEqual([call.args[0] for call in docker.call_args_list], ["info", "image"])
+        for flags in ({}, dict(CpuCfsQuota=False), dict(CPUCfsQuota="true"), dict(CpuCfsQuota=1),
+                      dict(CpuCfsQuota=True, CPUCfsQuota=False), dict(CpuCfsQuota=False, CPUCfsQuota=True),
+                      dict(CpuCfsQuota=True, MemoryLimit="false"), dict(CpuCfsQuota=True, PidsLimit=False),
+                      dict(CpuCfsQuota=True, CgroupDriver="none"), dict(CpuCfsQuota=True, CgroupVersion="1")):
+            with self.subTest(flags=flags):
+                docker.reset_mock()
+                docker.side_effect = [json.dumps({**info, **flags})]
+                with self.assertRaisesRegex(RuntimeError, "cgroup"):
+                    runner.preflight(False, IMAGE)
+                self.assertEqual(docker.call_count, 1)
+                self.assertEqual(docker.call_args.args[0], "info")
+
+    def test_strict_fixture_checks_actual_bounds_even_when_engine_reports_support(self):
+        db = runner.Fixture(Path("/unused"), "run", "candidate", IMAGE)
+        meta = dict(Image=IMAGE, Config=dict(User="postgres"), RestartCount=0,
+                    State=dict(Running=True, OOMKilled=False),
+                    HostConfig=dict(Privileged=False, ReadonlyRootfs=True, NetworkMode="none", PortBindings={},
+                                    CapDrop=["ALL"], SecurityOpt=["no-new-privileges:true"],
+                                    LogConfig={"Config": {"max-size": "1m"}}),
+                    Mounts=[dict(Type="bind", Source=str(db.socket), Destination="/var/run/postgresql")])
+        limits = f"Cpus_allowed_list: {db.core}\nMax address space 536870912 536870912"
+        valid = f"100000 100000\n{runner.MEMORY}\n{runner.PIDS}"
+        with patch.object(db, "inspect", return_value=meta), patch.object(runner, "docker") as docker:
+            docker.side_effect = [limits, valid]
+            db.verify(False)
+            for bounds in (valid.replace("100000 ", "max "), valid.replace("100000 ", "0 "),
+                           valid.replace("100000 ", "200000 "), valid.replace(str(runner.MEMORY), "max"),
+                           valid.replace(str(runner.PIDS), "max")):
+                with self.subTest(bounds=bounds), self.assertRaisesRegex(RuntimeError, "effective cgroup"):
+                    docker.side_effect = [limits, bounds]
+                    db.verify(False)
+
     def test_inherited_settings_rejected_even_for_fixtures(self):
         for key in ("DOCKER_HOST", "DOCKER_CONTEXT", "COMPOSE_FILE", "DATABASE_URL", "PGHOST"):
             with self.subTest(key=key), patch.dict(os.environ, {key: "unexpected"}, clear=True):

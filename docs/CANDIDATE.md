@@ -44,7 +44,9 @@ On a verified disposable local engine with the pinned image already present, the
 TEST_WEB_PATH="$SNAPSHOTS/web.zip" TEST_THOMAS_PATH="$SNAPSHOTS/mattison.html" python scripts/test_isolation.py --db-image "$DB_IMAGE" --restore-drill
 ```
 
-The strict mode stops if CPU, memory and process controls are unavailable. The [recorded run](evidence/restore.json) used `--fixture-only --restore-drill` to test functionality. This command accepts no source database, destination database, backup path or arbitrary child command. It dumps only the synthetic candidate's public schema into memory and restores it in a transaction on a fourth PostgreSQL instance with a fresh identity, extensions and credentials.
+Strict mode reads either Docker quota field spelling (`CpuCfsQuota` or `CPUCfsQuota`) and rejects conflicting or missing flags. It checks the effective CPU, memory and process limits inside each disposable database before testing and again after the drill. Each fixture requests 1 CPU, 768 MiB and 64 PIDs. A probe of the smaller Compose database alone cannot certify this drill or the other services.
+
+The [recorded run](evidence/restore.json) used `--fixture-only --restore-drill` to test functionality. This command accepts no source database, destination database, backup path or arbitrary child command. It dumps only the synthetic candidate's public schema into memory and restores it in a transaction on a fourth PostgreSQL instance with a fresh identity, extensions and credentials.
 
 The harness compares ordered binary copies of all eight tables before and after transfer. It rechecks corpus readiness, both archived dailies, Swedish fallback, the full Thomas map and the content of 109. It verifies that a synthetic manifest fails in production mode. Deleting a point in the restored fixture must then close readiness and public reads. The final `RESTORE_EVIDENCE` line appears only after cleanup. Expect fresh timestamps, IDs, table hashes and timing samples on a new run.
 

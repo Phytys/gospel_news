@@ -1,24 +1,24 @@
 {
-  "archive_bytes": 1932533,
-  "archive_sha256": "1ad644f2db9f3bab61b61a9e2ceed394f8d683821da094287dd9e07d27b9db99",
+  "archive_bytes": 1932302,
+  "archive_sha256": "9856553123af05b0d7e2ea40ad92258765aa53c78a7cfb07bdc78305396db325",
   "backup": "pg_dump --schema=public --format=custom",
   "build": {
     "after": {
-      "neighbor_p95_ms": 0.19,
+      "neighbor_p95_ms": 1.46,
       "neighbor_samples": 20,
       "peak_clients": 1,
       "peak_db_wal_mib": 65
     },
     "before": {
-      "neighbor_p95_ms": 1.09,
+      "neighbor_p95_ms": 0.5,
       "neighbor_samples": 20,
       "peak_clients": 1,
       "peak_db_wal_mib": 24
     },
     "during": {
-      "neighbor_p95_ms": 0.4,
-      "neighbor_samples": 1195,
-      "peak_clients": 6,
+      "neighbor_p95_ms": 0.37,
+      "neighbor_samples": 1351,
+      "peak_clients": 3,
       "peak_db_wal_mib": 65
     }
   },
@@ -32,7 +32,7 @@
     "production_ready": 503,
     "test_ready": 200
   },
-  "finished_at": "2026-12-20T14:52:54+00:00",
+  "finished_at": "2026-12-20T17:35:55+00:00",
   "fixture_only": true,
   "image": "sha256:63570d42c0a733ec3543945e1dc9a047a430d9825fa93559ce0c48b97def635f",
   "matching_binary_copy": {
@@ -42,31 +42,31 @@
     },
     "daily_entries": {
       "rows": 2,
-      "sha256": "af367f1b19417693a0da09711f890fb4bf16879f1bc2719db0df8a8d99c364a2"
+      "sha256": "d2ad7d5e11bae6d47307482bf73425c03ea2dbda6e95a52fa2c1ff7c30c2529e"
     },
     "daily_selection_history": {
       "rows": 2,
-      "sha256": "11afae5f688bb2a146acf36173295f8c27d012dbc59f737b1f2481208b0ef199"
+      "sha256": "d004d9f4280f0a0a93dfa704c688e096ecbd53f53b084ac609f0b7e143ca53ed"
     },
     "daily_supplements": {
       "rows": 1,
-      "sha256": "44551c8f2cddb9656df1113207865293e891ba33c330847c481613124d029438"
+      "sha256": "e2300cd16bf2a32b249b5f22a104d7560326d8558bf230ebf3d296ec022050e0"
     },
     "map_points": {
       "rows": 4684,
-      "sha256": "3e700a5e1609eb362fee8c2dae0d556d7e52ef332e896de71f7eb2ac26d4b802"
+      "sha256": "14332276c2eeac79cefd61dd7f2c10286d797e0c1f123ec87adeca4d268219cd"
     },
     "provider_attempts": {
       "rows": 7,
-      "sha256": "d304425547ab1078678977ed811a8c8b9a1788b955d8bf63e0b187b2a98fdf24"
+      "sha256": "878307db4f807874345b3faea537adbb5bd907b964c74a3172561acffb3b2661"
     },
     "source_texts": {
       "rows": 4684,
-      "sha256": "a3c3d1398a18de2448a82412170e06d73880fe970c8d2eb3498540949787ac12"
+      "sha256": "0c384389267dd9944a303720329fb9401c8181c6bf89abb14c1cdbcbe3bcd6d7"
     },
     "text_embeddings": {
       "rows": 4684,
-      "sha256": "111a5506c9e216b668497c24be5888e575681f0e8005908a55f18826b2cbab4b"
+      "sha256": "11baa5923c1f77cb6a9f0405ad600c991f22bc970212c6f3b63c3a93c9c22e78"
     }
   },
   "pgvector": "1.0.0",
@@ -75,25 +75,25 @@
   "resources_removed": true,
   "restore": {
     "after": {
-      "neighbor_p95_ms": 1.01,
+      "neighbor_p95_ms": 0.23,
       "neighbor_samples": 20,
       "peak_clients": 1,
       "peak_db_wal_mib": 49
     },
     "backup_restore": {
-      "neighbor_p95_ms": 2.62,
+      "neighbor_p95_ms": 0.38,
       "neighbor_samples": 20,
       "peak_clients": 2,
       "peak_db_wal_mib": 49
     },
     "before": {
-      "neighbor_p95_ms": 0.46,
+      "neighbor_p95_ms": 0.27,
       "neighbor_samples": 20,
       "peak_clients": 1,
       "peak_db_wal_mib": 24
     },
     "during": {
-      "neighbor_p95_ms": 0.25,
+      "neighbor_p95_ms": 0.18,
       "neighbor_samples": 20,
       "peak_clients": 2,
       "peak_db_wal_mib": 49
@@ -102,7 +102,7 @@
   "restore_mode": "pg_restore --schema=public --single-transaction --exit-on-error",
   "scope": "Local synthetic schema backup only. No live archive, volume or shared-host measurement.",
   "script_sha256": {
-    "scripts/test_isolation.py": "32ee9874e290acb81c3156217e35e84a0fcbe357b032dd75522efde5bd3587bd",
+    "scripts/test_isolation.py": "287526d52d097454647bad22192b1da93ea5101c9f5ae0287897131571694e8c",
     "tests/integration/test_candidate.py": "aede9b331f8ffe28951132515021eeb7ebc1b85ded3a0ed925063506069504ca"
   },
   "sentinel_fingerprints_unchanged": true,
