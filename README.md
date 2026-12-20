@@ -2,11 +2,11 @@
 
 Reflect on everyday choices through passages from the four Gospels and a saying from the noncanonical Gospel of Thomas. Read in English or Swedish. Published sources and AI-assisted notes appear separately.
 
-Start with the [Gospel Lens handoff](docs/README.md) for product decisions, bilingual samples, model tests, reader support research and the release hold.
+**Cursor agents** should start with the [v2 implementation prompt](docs/CURSOR_PROMPT.md). The [Gospel Lens handoff](docs/README.md) indexes the product decisions, bilingual samples, model tests and reader support research.
 
 ## Upgrading an existing installation
 
-> **Release hold for the shared installation.** Review the [Thomas repair plan](docs/THOMAS_REPAIR.md) before merging, deploying or restarting the app. Audit an isolated restore first. A rebuild leaves existing mislabelled texts, embeddings and commentary in place.
+> **Release hold for the shared installation.** Build and test a fresh Gospel Lens database locally. Keep the existing database and volume intact. No merge, deployment or VPS access is authorized. See the [pre-launch plan](docs/CURSOR_PROMPT.md).
 
 The API and worker use the following candidate settings for evaluation. Existing environment values override the code defaults. Validate strict schema support, cost and writing quality in both languages before adopting these models.
 
@@ -19,9 +19,9 @@ OPENROUTER_APP_TITLE=Gospel Lens
 
 Reflect and translations of older notes use the chat model. New shared Daily readings use the optional Daily model. If you omit the Daily setting or leave it blank, all three use the chat model. Both models must support strict JSON schema. The embedding model and vector dimensions stay the same.
 
-- Use the [read-only SQL report](docs/Thomas-preflight.sql) and `python -m app.check_thomas` against a restored copy following the repair plan. **Do not run initial ingest on an existing database.** It attempts to remove the source rows.
+- Use the [read-only SQL report](docs/Thomas-preflight.sql) on compatible local fixtures and verify the new corpus as described in the [implementation prompt](docs/CURSOR_PROMPT.md). **Never run initial ingest on a populated database.**
 - Schema initialization adds `daily_supplements` and leaves existing entries intact. Opening a legacy daily in Swedish can trigger a paid translation. Successful results are cached, but failures may incur additional charges on later visits.
-- Svenska 1917 is bundled as a read-only verse index keyed by database references. Only the Thomas correction requires new embeddings for this upgrade. Sources and fallback behavior are documented in [the review](docs/GOSPEL_LENS_REVIEW.md#source-integrity).
+- Svenska 1917 is bundled as a read-only verse index keyed by database references. The fresh database needs embeddings for the complete active corpus. Sources and fallback behavior are documented in [the review](docs/GOSPEL_LENS_REVIEW.md#source-integrity).
 
 ## Checks
 
@@ -83,7 +83,7 @@ asyncio.run(main())
 
 ### VPS setup from a working tree
 
-> The following script copies local changes and rebuilds on the server. Do not use it for the shared Gospel Lens installation. See [release and rollback](docs/THOMAS_REPAIR.md#release-and-rollback).
+> The following script copies local changes and rebuilds on the server. Do not use it for the shared Gospel Lens installation. See the [current safety requirements](docs/CURSOR_PROMPT.md).
 
 Use [scripts/deploy-vps-rsync.sh](scripts/deploy-vps-rsync.sh): rsync from your laptop to the VPS (`.env` is **not** copied—keep secrets only on the server), then SSH runs `docker compose up -d --build`.
 

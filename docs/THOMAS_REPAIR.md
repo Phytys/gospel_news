@@ -1,6 +1,6 @@
-# Gospel Lens | Repair the Thomas corpus before release
+# Gospel Lens | Thomas investigation and historical migration plan
 
-**Hold [PR #1](https://github.com/Phytys/gospel_news/pull/1) and production changes.** The new parser fixes future imports. Existing rows, commentary, vectors and map points need a separate repair. Move the first audit ahead of a merge or application restart. The immediate operational priority is to prevent further misattributions. A separately authorised containment step could pause Gospel Lens generation and temporarily hide affected readings with a correction notice. Leave other hub apps running.
+> **Historical plan.** The owner chose a [clean pre-launch build](CURSOR_PROMPT.md) for [PR #1](https://github.com/Phytys/gospel_news/pull/1). Use the evidence and read-only checks below as background. Skip the in-place migration, UUID remapping and archive review workflow. Preserve the existing database and volume. No merge, deployment or access to the shared VPS is authorized.
 
 ## What the evidence supports
 

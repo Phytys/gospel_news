@@ -1,6 +1,6 @@
 # Deploying Gospel Lens as a Subdomain on resonancehub.app
 
-> **Existing shared installation.** Follow the [Thomas repair and rollback plan](THOMAS_REPAIR.md) before any deployment. The setup commands below can overwrite local configuration, rebuild services or remove data. Avoid working-tree rsync, volume resets and initial ingest on this host.
+> **Existing shared installation.** Follow the [v2 implementation prompt](CURSOR_PROMPT.md) for the local pre-launch build. No VPS work is authorized. Avoid working-tree rsync, volume resets and initial ingest on the shared host.
 
 > **Repo layout:** Deploy from the repository root using `docker-compose.yml` (services: `db`, `api`, `worker`, `web`). Code lives under `apps/api`, `apps/web`, `apps/worker`. Set `POSTGRES_DB` / `DATABASE_URL` in `.env` so they agree (see `.env.example`).
 
