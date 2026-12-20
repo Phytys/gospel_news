@@ -1,61 +1,172 @@
+# Release on hold. Local validation and off-host build notes in docs/CONTAINERS.md.
+# Preserve the existing Compose project and pgdata volume. No service builds here.
+x-service: &service
+  restart: unless-stopped
+  pull_policy: never
+  read_only: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  ulimits:
+    core: 0
+    nofile: 1024
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+  logging:
+    driver: local
+    options:
+      max-size: "5m"
+      max-file: "3"
+  stop_grace_period: 30s
+
+x-health: &health
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 20s
+
+# Explicit allowlist. No env_file, database bootstrap password or shared admin token.
+x-runtime: &runtime
+  APP_ENV: ${APP_ENV:-production}
+  APP_NAME: ${APP_NAME:-Gospel Lens}
+  MAINTENANCE: ${MAINTENANCE:-false}
+  PROVIDER_ENABLED: ${PROVIDER_ENABLED:-false}
+  PROVIDER_DAILY_CALLS: ${PROVIDER_DAILY_CALLS:-0}
+  PROVIDER_DAILY_CENTS: ${PROVIDER_DAILY_CENTS:-0}
+  OPENROUTER_SITE_URL: ${OPENROUTER_SITE_URL:-}
+  OPENROUTER_APP_TITLE: ${OPENROUTER_APP_TITLE:-Gospel Lens}
+  OPENROUTER_CHAT_MODEL: ${OPENROUTER_CHAT_MODEL:-openai/gpt-5.6-terra}
+  OPENROUTER_EMBED_MODEL: ${OPENROUTER_EMBED_MODEL:-openai/text-embedding-3-large}
+  OPENROUTER_EMBED_DIMENSIONS: ${OPENROUTER_EMBED_DIMENSIONS:-1536}
+  EMBEDDING_VERSION: ${EMBEDDING_VERSION:-v1}
+  PROMPT_VERSION: ${PROMPT_VERSION:-v4}
+  DAILY_TIMEZONE_DEFAULT: ${DAILY_TIMEZONE_DEFAULT:-UTC}
+
 services:
   db:
-    image: pgvector/pgvector:pg16
+    <<: *service
+    # Local, scanned image ID, not a registry manifest. Build and repin off-host only.
+    image: sha256:63570d42c0a733ec3543945e1dc9a047a430d9825fa93559ce0c48b97def635f
+    user: "999:999"
+    cpus: 0.75
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 64
+    stop_grace_period: 60s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+      - /var/run/postgresql:rw,noexec,nosuid,nodev,size=8m,uid=999,gid=999,mode=0775
+    command:
+      - postgres
+      - -c
+      - max_connections=30
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - temp_file_limit=64MB
+      - -c
+      - max_parallel_workers=0
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_parameter_max_length_on_error=0
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-gospel_resonance}
-      POSTGRES_USER: ${POSTGRES_USER:-gospel}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gospel}
+      POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256 --auth-host=scram-sha-256
+      POSTGRES_DB: ${POSTGRES_DB:?Missing bootstrap database}
+      POSTGRES_USER: ${POSTGRES_USER:?Missing bootstrap role}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Missing bootstrap password}
     volumes:
       - pgdata:/var/lib/postgresql/data
-    ports:
-      # Host 5432 is often taken by a local Postgres; override with POSTGRES_PUBLISH_PORT in .env.
-      # Bound to 127.0.0.1: Docker publishes via the FORWARD chain and bypasses UFW, so a
-      # bare "5433:5432" exposes Postgres to the public internet on a shared VPS. The app
-      # reaches the DB over the internal Docker network (@db:5432), not this host port.
-      - "127.0.0.1:${POSTGRES_PUBLISH_PORT:-5433}:5432"
-    restart: unless-stopped
+    networks: [database]
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", 'pg_isready -q -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
 
   api:
-    build:
-      context: .
-      dockerfile: apps/api/Dockerfile
-    env_file:
-      - ./.env
+    <<: *service
+    image: ${API_IMAGE:?Select an approved prebuilt API image}
+    user: "10001:10001"
+    cpus: 0.50
+    mem_limit: 384m
+    memswap_limit: 384m
+    pids_limit: 48
+    environment:
+      <<: *runtime
+      DATABASE_URL: ${API_DATABASE_URL:?Missing gospel_api DSN}
+      OPENROUTER_API_KEY: ${API_OPENROUTER_API_KEY:-}
+      CLIENT_HASH_KEY: ${CLIENT_HASH_KEY:?Missing private client hash key}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:?Set exact trusted hosts including 127.0.0.1}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Set exact allowed browser origins}
+    networks: [database, api_edge]
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     ports:
-      # On hosts where 8000 is taken (e.g. another app), set API_PUBLISH_PORT=8010 in .env.
-      # Bound to 127.0.0.1 so the API is reachable only via the nginx reverse proxy, never
-      # directly from the internet (Docker bypasses UFW for published ports).
       - "127.0.0.1:${API_PUBLISH_PORT:-8000}:8000"
-    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - python
+        - -c
+        - "import http.client as h; c=h.HTTPConnection('127.0.0.1',8000,timeout=3); c.request('GET','/ready'); exit(c.getresponse().status!=200)"
 
   worker:
-    build:
-      context: .
-      dockerfile: apps/worker/Dockerfile
-    env_file:
-      - ./.env
+    <<: *service
+    image: ${WORKER_IMAGE:?Select an approved prebuilt worker image}
+    user: "10002:10002"
+    cpus: 0.25
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 32
+    environment:
+      <<: *runtime
+      PROVIDER_ENABLED: ${WORKER_PROVIDER_ENABLED:-false}
+      DATABASE_URL: ${WORKER_DATABASE_URL:?Missing gospel_worker DSN}
+      OPENROUTER_API_KEY: ${WORKER_OPENROUTER_API_KEY:-}
+      OPENROUTER_DAILY_MODEL: ${OPENROUTER_DAILY_MODEL:-openai/gpt-5.6-sol}
+      DAILY_ENABLED: ${DAILY_ENABLED:-false}
+      DAILY_GENERATION_TIME_UTC: ${DAILY_GENERATION_TIME_UTC:-06:00}
+    networks: [database, worker_edge]
     depends_on:
-      - db
-    restart: unless-stopped
+      db:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,time; exit(time.time()-os.stat('/tmp/worker-ready').st_mtime>90)"
 
   web:
-    build:
-      context: ./apps/web
-      dockerfile: Dockerfile
-      args:
-        # Baked at `next build`. Empty = browser uses /api on same host (production). Set in .env for local API port.
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
-    environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+    <<: *service
+    image: ${WEB_IMAGE:?Select an approved prebuilt web image}
+    user: "1000:1000"
+    cpus: 0.50
+    mem_limit: 384m
+    memswap_limit: 384m
+    pids_limit: 48
+    networks: [web_edge]
     ports:
-      # Bound to 127.0.0.1 so the web app is served only through nginx (HTTPS), not exposed
-      # directly on plain HTTP. Docker bypasses UFW for published ports.
       - "127.0.0.1:3000:3000"
-    depends_on:
-      - api
-    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/',{signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+# Each edge bridge is project-local. Egress controls still need independent verification.
+networks:
+  database:
+    internal: true
+  api_edge: {}
+  worker_edge: {}
+  web_edge: {}
 
 volumes:
   pgdata:

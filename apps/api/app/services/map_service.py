@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..embeddings import embed_text
 from ..models import MapPoint, SourceText
+from ..prompts_contracts import Language
+from ..readings import reading
 from ..retrieval import search_by_embedding
 from ..settings import settings
 
@@ -16,7 +18,7 @@ async def list_map_points(session: AsyncSession, tradition: Optional[str] = None
     stmt = (
         select(MapPoint, SourceText)
         .join(SourceText, SourceText.id == MapPoint.source_text_id)
-        .where(MapPoint.projection_name == "umap_v1")
+        .where(MapPoint.projection_name == "umap_v1", SourceText.is_active.is_(True))
     )
     if tradition:
         stmt = stmt.where(SourceText.tradition == tradition)
@@ -40,8 +42,8 @@ async def list_map_points(session: AsyncSession, tradition: Optional[str] = None
     return out
 
 
-async def get_node(session: AsyncSession, node_id: uuid.UUID) -> Optional[Dict[str, Any]]:
-    res = await session.execute(select(SourceText).where(SourceText.id == node_id))
+async def get_node(session: AsyncSession, node_id: uuid.UUID, language: Language = "en") -> Optional[Dict[str, Any]]:
+    res = await session.execute(select(SourceText).where(SourceText.id == node_id, SourceText.is_active.is_(True)))
     st = res.scalars().first()
     if not st:
         return None
@@ -49,22 +51,18 @@ async def get_node(session: AsyncSession, node_id: uuid.UUID) -> Optional[Dict[s
         select(MapPoint).where(MapPoint.source_text_id == node_id, MapPoint.projection_name == "umap_v1")
     )
     mp = mp_res.scalars().first()
+    if mp is None:
+        return None
     return {
-        "id": str(st.id),
-        "ref_label": st.ref_label,
-        "tradition": st.tradition,
+        **reading(st, language),
         "chunk_type": st.chunk_type,
         "title": st.title,
-        "primary_text": st.text,
-        "theme_tags": st.theme_tags or [],
         "map": {
             "x": float(mp.x),
             "y": float(mp.y),
             "cluster_id": mp.cluster_id,
             "cluster_label": mp.cluster_label,
-        }
-        if mp
-        else None,
+        },
     }
 
 

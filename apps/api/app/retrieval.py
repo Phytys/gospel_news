@@ -41,7 +41,7 @@ async def search_by_embedding(
 async def get_texts_by_ids(session: AsyncSession, ids: Sequence[uuid.UUID]) -> List[SourceText]:
     if not ids:
         return []
-    stmt = select(SourceText).where(SourceText.id.in_(list(ids)))
+    stmt = select(SourceText).where(SourceText.id.in_(list(ids)), SourceText.is_active.is_(True))
     res = await session.execute(stmt)
     rows = list(res.scalars().all())
     by_id = {r.id: r for r in rows}

@@ -1,45 +1,84 @@
 from __future__ import annotations
 
-from typing import Optional
+from ipaddress import ip_address
+from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import Field
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # No implicit dotenv, database credentials, admin token or paid provider.
+    model_config = SettingsConfigDict(extra="ignore", hide_input_in_errors=True)
 
-    app_env: str = Field(default="dev", alias="APP_ENV")
-    app_name: str = Field(default="Gospel Resonance", alias="APP_NAME")
-    admin_token: str = Field(default="change_me", alias="ADMIN_TOKEN")
+    app_env: Literal["dev", "test", "production"] = "dev"
+    app_name: str = "Gospel Lens"
     api_v1_prefix: str = "/api/v1"
+    database_url: str = Field(default="", repr=False)
+    openrouter_api_key: str = Field(default="", repr=False)
+    openrouter_base_url: Literal["https://openrouter.ai/api/v1"] = "https://openrouter.ai/api/v1"
+    openrouter_site_url: str | None = None
+    openrouter_app_title: str | None = None
+    openrouter_chat_model: str = "openai/gpt-5.6-terra"
+    openrouter_daily_model: str = "openai/gpt-5.6-sol"
+    openrouter_embed_model: str = "openai/text-embedding-3-large"
+    openrouter_embed_dimensions: int = Field(default=1536, ge=1, le=3072)
+    embedding_version: str = "v1"
+    prompt_version: str = "v4"
 
-    database_url: str = Field(
-        default="postgresql+asyncpg://gospel:gospel@db:5432/gospel_resonance",
-        alias="DATABASE_URL",
-    )
+    ask_canonical_candidates: int = Field(default=12, ge=2, le=12)
+    ask_thomas_candidates: int = Field(default=8, ge=1, le=8)
+    ask_max_input_chars: int = Field(default=4000, ge=1, le=4000)
+    daily_timezone_default: str = "UTC"
+    digest_time_utc: str = Field(default="06:00", alias="DAILY_GENERATION_TIME_UTC",
+                                 pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    maintenance: bool = False
+    provider_enabled: bool = False
+    daily_enabled: bool = False
+    provider_daily_calls: int = Field(default=0, ge=0, le=2000)
+    provider_daily_cents: int = Field(default=0, ge=0, le=100000)
+    client_hash_key: str = Field(default="", repr=False)
+    trusted_hosts: str = "127.0.0.1,localhost,testserver"
+    trusted_proxies: str = ""
+    cors_origins: str = ""
 
-    openrouter_api_key: str = Field(default="", alias="OPENROUTER_API_KEY")
-    openrouter_base_url: str = Field(default="https://openrouter.ai/api/v1", alias="OPENROUTER_BASE_URL")
-    openrouter_site_url: Optional[str] = Field(default=None, alias="OPENROUTER_SITE_URL")
-    openrouter_app_title: Optional[str] = Field(default=None, alias="OPENROUTER_APP_TITLE")
-    openrouter_chat_model: str = Field(default="x-ai/grok-4.1-fast", alias="OPENROUTER_CHAT_MODEL")
-    openrouter_embed_model: str = Field(default="openai/text-embedding-3-large", alias="OPENROUTER_EMBED_MODEL")
-    openrouter_embed_dimensions: int = Field(default=1536, alias="OPENROUTER_EMBED_DIMENSIONS")
+    @field_validator("openrouter_chat_model", "openrouter_daily_model")
+    @classmethod
+    def writing_model(cls, value: str, info: ValidationInfo) -> str:
+        return value.strip() or cls.model_fields[info.field_name].default
 
-    embedding_version: str = Field(default="v1", alias="EMBEDDING_VERSION")
-    prompt_version: str = Field(default="v3", alias="PROMPT_VERSION")
+    @property
+    def hosts(self):
+        return [v.strip().lower() for v in self.trusted_hosts.split(",") if v.strip()]
 
-    ask_max_input_chars: int = Field(default=4000, alias="ASK_MAX_INPUT_CHARS")
-    ask_canonical_candidates: int = Field(default=12, alias="ASK_CANONICAL_CANDIDATES")
-    ask_thomas_candidates: int = Field(default=8, alias="ASK_THOMAS_CANDIDATES")
+    @property
+    def origins(self):
+        return [v.strip() for v in self.cors_origins.split(",") if v.strip()]
 
-    daily_timezone_default: str = Field(default="UTC", alias="DAILY_TIMEZONE_DEFAULT")
-    digest_time_utc: str = Field(default="06:00", alias="DAILY_GENERATION_TIME_UTC")
-    run_daily_on_startup: bool = Field(default=True, alias="RUN_DAILY_ON_STARTUP")
-    ensure_daily_on_api_startup: bool = Field(default=True, alias="ENSURE_DAILY_ON_API_STARTUP")
+    @property
+    def proxies(self):
+        return {ip_address(v.strip()) for v in self.trusted_proxies.split(",") if v.strip()}
 
-    cors_origins: str = Field(default="http://localhost:3000", alias="CORS_ORIGINS")
+    @model_validator(mode="after")
+    def safe_config(self):
+        if not self.hosts or any("*" in h or "/" in h for h in self.hosts):
+            raise ValueError("Use exact host names")
+        for value in self.origins:
+            origin = urlsplit(value)
+            if (not origin.hostname or origin.hostname not in self.hosts or origin.username is not None
+                    or origin.scheme not in ("http", "https") or value != f"{origin.scheme}://{origin.netloc}"
+                    or (self.app_env == "production" and origin.scheme != "https")):
+                raise ValueError("Use exact trusted origins")
+        if self.trusted_proxies and not self.proxies:
+            raise ValueError("Invalid trusted proxies")
+        if self.provider_enabled:
+            if self.app_env == "production" and self.openrouter_embed_model.lower().startswith("fixture/"):
+                raise ValueError("No test embeddings in production")
+            if (len(self.openrouter_api_key) < 20 or self.openrouter_api_key.lower().startswith(("replace", "change"))
+                    or not self.provider_daily_calls or not self.provider_daily_cents):
+                raise ValueError("Provider work requires credentials and positive hard limits")
+        return self
 
 
 settings = Settings()

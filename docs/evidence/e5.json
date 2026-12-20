@@ -1,0 +1,874 @@
+{
+  "scope": "Offline E5 experiment only. No OpenRouter model, pgvector, map or reflection tested.",
+  "model": "intfloat/multilingual-e5-small",
+  "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+  "dimensions": 384,
+  "assets": "https://huggingface.co/intfloat/multilingual-e5-small/tree/614241f622f53c4eeff9890bdc4f31cfecc418b3",
+  "versions": {
+    "numpy": "2.5.5",
+    "onnxruntime": "1.32.0",
+    "tokenizers": "0.22.2"
+  },
+  "sources": 4684,
+  "by_kind": {
+    "verse": 3778,
+    "passage": 792,
+    "saying": 114
+  },
+  "queries": 30,
+  "sha256": {
+    "onnx/model_qint8_avx512_vnni.onnx": "dd476dd0c2514e9b9be83aeb3853fac0763e0bdf4a71645407587d77c48a2d88",
+    "tokenizer.json": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39",
+    "web.zip": "dfae528874483d02110abf8e3e78a1a9ae395870ba529f461bbdd9bb74374414",
+    "mattison.html": "e779861de9f3fdb64263616ed5b3de3c3dd16114f6cb2712e5ab1c58bb85afd7",
+    "retrieval_cases.json": "886bc48ca94c73ffd5d4561f83ab6a83ac38981d8f508c817cf21f9c5c79d96d",
+    "corpus_f32le": "ba7c6b53c652b5f9bb0c92e4fae780880d767c9bfb5cea00013b0aab5f939b81",
+    "queries_f32le": "c375becb1dd94815a7587de6aa6b25098c1579aafcc5b066ab1f85947bf82e98"
+  },
+  "metric": "One hit per query if any listed target ranks 1 through k by L2 within its kind. Verse rows excluded.",
+  "limitations": [
+    "Small synthetic sample. Other passages may also be relevant. A hit does not measure final answer quality.",
+    "One case may have targets in both pools. Everyday cases have only Gospel passage targets.",
+    "CPU kernels and rounding can change vector hashes or close ranks. Exact ties use source order."
+  ],
+  "summary": [
+    {
+      "group": "direct",
+      "kind": "saying",
+      "k": 8,
+      "total": 8,
+      "en": 8,
+      "sv": 8
+    },
+    {
+      "group": "direct",
+      "kind": "passage",
+      "k": 12,
+      "total": 6,
+      "en": 5,
+      "sv": 3
+    },
+    {
+      "group": "life",
+      "kind": "passage",
+      "k": 12,
+      "total": 6,
+      "en": 2,
+      "sv": 2
+    }
+  ],
+  "results": [
+    {
+      "id": "treasure",
+      "group": "direct",
+      "kind": "saying",
+      "k": 8,
+      "targets": [
+        "Thomas 109"
+      ],
+      "en": {
+        "rank": 1,
+        "top": [
+          "Thomas 109",
+          "Thomas 76",
+          "Thomas 40",
+          "Thomas 93",
+          "Thomas 56",
+          "Thomas 113",
+          "Thomas 21",
+          "Thomas 39"
+        ]
+      },
+      "sv": {
+        "rank": 2,
+        "top": [
+          "Thomas 65",
+          "Thomas 109",
+          "Thomas 97",
+          "Thomas 76",
+          "Thomas 60",
+          "Thomas 63",
+          "Thomas 8",
+          "Thomas 113"
+        ]
+      }
+    },
+    {
+      "id": "renounce",
+      "group": "direct",
+      "kind": "saying",
+      "k": 8,
+      "targets": [
+        "Thomas 110"
+      ],
+      "en": {
+        "rank": 1,
+        "top": [
+          "Thomas 110",
+          "Thomas 95",
+          "Thomas 56",
+          "Thomas 111",
+          "Thomas 81",
+          "Thomas 8",
+          "Thomas 109",
+          "Thomas 85"
+        ]
+      },
+      "sv": {
+        "rank": 1,
+        "top": [
+          "Thomas 110",
+          "Thomas 81",
+          "Thomas 109",
+          "Thomas 8",
+          "Thomas 56",
+          "Thomas 27",
+          "Thomas 80",
+          "Thomas 65"
+        ]
+      }
+    },
+    {
+      "id": "sheep",
+      "group": "direct",
+      "kind": "saying",
+      "k": 8,
+      "targets": [
+        "Thomas 107"
+      ],
+      "en": {
+        "rank": 1,
+        "top": [
+          "Thomas 107",
+          "Thomas 9",
+          "Thomas 8",
+          "Thomas 42",
+          "Thomas 65",
+          "Thomas 94",
+          "Thomas 49",
+          "Thomas 38"
+        ]
+      },
+      "sv": {
+        "rank": 3,
+        "top": [
+          "Thomas 65",
+          "Thomas 60",
+          "Thomas 107",
+          "Thomas 64",
+          "Thomas 8",
+          "Thomas 51",
+          "Thomas 113",
+          "Thomas 45"
+        ]
+      }
+    },
+    {
+      "id": "speck",
+      "group": "direct",
+      "kind": "saying",
+      "k": 8,
+      "targets": [
+        "Thomas 26"
+      ],
+      "en": {
+        "rank": 1,
+        "top": [
+          "Thomas 26",
+          "Thomas 77",
+          "Thomas 91",
+          "Thomas 113",
+          "Thomas 92",
+          "Thomas 62",
+          "Thomas 38",
+          "Thomas 101"
+        ]
+      },
+      "sv": {
+        "rank": 2,
+        "top": [
+          "Thomas 108",
+          "Thomas 26",
+          "Thomas 82",
+          "Thomas 101",
+          "Thomas 10",
+          "Thomas 28",
+          "Thomas 8",
+          "Thomas 62"
+        ]
+      }
+    },
+    {
+      "id": "seed",
+      "group": "direct",
+      "kind": "saying",
+      "k": 8,
+      "targets": [
+        "Thomas 20"
+      ],
+      "en": {
+        "rank": 1,
+        "top": [
+          "Thomas 20",
+          "Thomas 9",
+          "Thomas 65",
+          "Thomas 107",
+          "Thomas 19",
+          "Thomas 8",
+          "Thomas 64",
+          "Thomas 21"
+        ]
+      },
+      "sv": {
+        "rank": 2,
+        "top": [
+          "Thomas 8",
+          "Thomas 20",
+          "Thomas 9",
+          "Thomas 21",
+          "Thomas 65",
+          "Thomas 60",
+          "Thomas 45",
+          "Thomas 19"
+        ]
+      }
+    },
+    {
+      "id": "sower",
+      "group": "direct",
+      "kind": "saying",
+      "k": 8,
+      "targets": [
+        "Thomas 9"
+      ],
+      "en": {
+        "rank": 1,
+        "top": [
+          "Thomas 9",
+          "Thomas 20",
+          "Thomas 97",
+          "Thomas 65",
+          "Thomas 57",
+          "Thomas 60",
+          "Thomas 64",
+          "Thomas 8"
+        ]
+      },
+      "sv": {
+        "rank": 1,
+        "top": [
+          "Thomas 9",
+          "Thomas 65",
+          "Thomas 8",
+          "Thomas 63",
+          "Thomas 40",
+          "Thomas 19",
+          "Thomas 43",
+          "Thomas 97"
+        ]
+      }
+    },
+    {
+      "id": "brother",
+      "group": "direct",
+      "kind": "saying",
+      "k": 8,
+      "targets": [
+        "Thomas 25"
+      ],
+      "en": {
+        "rank": 1,
+        "top": [
+          "Thomas 25",
+          "Thomas 26",
+          "Thomas 43",
+          "Thomas 91",
+          "Thomas 21",
+          "Thomas 24",
+          "Thomas 84",
+          "Thomas 8"
+        ]
+      },
+      "sv": {
+        "rank": 1,
+        "top": [
+          "Thomas 25",
+          "Thomas 26",
+          "Thomas 65",
+          "Thomas 21",
+          "Thomas 24",
+          "Thomas 33",
+          "Thomas 91",
+          "Thomas 43"
+        ]
+      }
+    },
+    {
+      "id": "meaning",
+      "group": "direct",
+      "kind": "saying",
+      "k": 8,
+      "targets": [
+        "Thomas 1"
+      ],
+      "en": {
+        "rank": 1,
+        "top": [
+          "Thomas 1",
+          "Thomas 18",
+          "Thomas 19",
+          "Thomas 43",
+          "Thomas 51",
+          "Thomas 11",
+          "Thomas 2",
+          "Thomas 45"
+        ]
+      },
+      "sv": {
+        "rank": 1,
+        "top": [
+          "Thomas 1",
+          "Thomas 27",
+          "Thomas 45",
+          "Thomas 19",
+          "Thomas 8",
+          "Thomas 14",
+          "Thomas 56",
+          "Thomas 65"
+        ]
+      }
+    },
+    {
+      "id": "treasure",
+      "group": "direct",
+      "kind": "passage",
+      "k": 12,
+      "targets": [
+        "Matthew 13:41-45"
+      ],
+      "en": {
+        "rank": 90,
+        "top": [
+          "Mark 15:46-47",
+          "Mark 5:1-5",
+          "Luke 19:41-45",
+          "Luke 21:1-5",
+          "Luke 8:16-20",
+          "Luke 13:6-10",
+          "Matthew 25:26-30",
+          "Luke 15:21-25",
+          "Mark 4:1-5",
+          "John 20:1-5",
+          "Luke 8:6-10",
+          "Matthew 27:6-10"
+        ]
+      },
+      "sv": {
+        "rank": 403,
+        "top": [
+          "Luke 16:1-5",
+          "Matthew 25:26-30",
+          "Luke 14:31-35",
+          "Mark 15:46-47",
+          "Mark 5:1-5",
+          "Luke 19:41-45",
+          "Luke 10:31-35",
+          "Luke 16:6-10",
+          "Matthew 18:26-30",
+          "Luke 15:26-30",
+          "Luke 13:6-10",
+          "Luke 21:1-5"
+        ]
+      }
+    },
+    {
+      "id": "sheep",
+      "group": "direct",
+      "kind": "passage",
+      "k": 12,
+      "targets": [
+        "Luke 15:1-5",
+        "Matthew 18:11-15"
+      ],
+      "en": {
+        "rank": 1,
+        "top": [
+          "Matthew 18:11-15",
+          "John 10:1-5",
+          "Luke 15:6-10",
+          "John 10:11-15",
+          "Luke 15:1-5",
+          "John 10:16-20",
+          "Matthew 9:36-38",
+          "Luke 2:6-10",
+          "John 10:26-30",
+          "Matthew 12:11-15",
+          "Matthew 25:31-35",
+          "Matthew 10:6-10"
+        ]
+      },
+      "sv": {
+        "rank": 24,
+        "top": [
+          "Luke 10:31-35",
+          "Luke 20:11-15",
+          "Mark 12:6-10",
+          "Matthew 21:36-40",
+          "Luke 9:6-10",
+          "John 10:1-5",
+          "Luke 13:31-35",
+          "Mark 6:46-50",
+          "Mark 6:51-55",
+          "Luke 17:31-35",
+          "Luke 15:16-20",
+          "Matthew 9:36-38"
+        ]
+      }
+    },
+    {
+      "id": "speck",
+      "group": "direct",
+      "kind": "passage",
+      "k": 12,
+      "targets": [
+        "Matthew 7:1-5",
+        "Luke 6:41-45"
+      ],
+      "en": {
+        "rank": 1,
+        "top": [
+          "Matthew 7:1-5",
+          "Luke 6:41-45",
+          "Mark 13:36-37",
+          "Mark 6:46-50",
+          "John 14:31",
+          "Luke 15:31-32",
+          "John 10:11-15",
+          "Matthew 18:6-10",
+          "Matthew 25:31-35",
+          "John 6:36-40",
+          "Luke 15:6-10",
+          "Luke 14:26-30"
+        ]
+      },
+      "sv": {
+        "rank": 1,
+        "top": [
+          "Luke 6:41-45",
+          "Luke 15:16-20",
+          "Mark 9:46-50",
+          "Matthew 7:1-5",
+          "Luke 17:1-5",
+          "Mark 9:41-45",
+          "Luke 14:16-20",
+          "Matthew 18:6-10",
+          "Luke 16:21-25",
+          "Luke 14:26-30",
+          "Matthew 6:26-30",
+          "John 6:61-65"
+        ]
+      }
+    },
+    {
+      "id": "seed",
+      "group": "direct",
+      "kind": "passage",
+      "k": 12,
+      "targets": [
+        "Matthew 13:31-35",
+        "Mark 4:31-35",
+        "Luke 13:16-20"
+      ],
+      "en": {
+        "rank": 1,
+        "top": [
+          "Mark 4:31-35",
+          "Luke 8:6-10",
+          "Matthew 13:31-35",
+          "Luke 2:6-10",
+          "Mark 4:1-5",
+          "Luke 8:11-15",
+          "Matthew 24:31-35",
+          "Matthew 13:26-30",
+          "Matthew 13:21-25",
+          "Luke 12:31-35",
+          "John 10:1-5",
+          "Luke 11:6-10"
+        ]
+      },
+      "sv": {
+        "rank": 1,
+        "top": [
+          "Mark 4:31-35",
+          "Matthew 6:26-30",
+          "Luke 2:6-10",
+          "Matthew 24:31-35",
+          "Mark 13:26-30",
+          "Luke 8:6-10",
+          "Matthew 7:6-10",
+          "Mark 16:16-20",
+          "Matthew 10:16-20",
+          "John 10:16-20",
+          "Mark 4:16-20",
+          "Luke 11:11-15"
+        ]
+      }
+    },
+    {
+      "id": "sower",
+      "group": "direct",
+      "kind": "passage",
+      "k": 12,
+      "targets": [
+        "Matthew 13:1-5",
+        "Mark 4:1-5",
+        "Luke 8:1-5"
+      ],
+      "en": {
+        "rank": 1,
+        "top": [
+          "Mark 4:1-5",
+          "Matthew 13:1-5",
+          "Luke 8:11-15",
+          "Luke 8:6-10",
+          "Mark 4:31-35",
+          "Matthew 15:36-39",
+          "Mark 6:41-45",
+          "Matthew 13:6-10",
+          "Mark 8:6-10",
+          "Luke 10:31-35",
+          "Mark 6:51-55",
+          "Matthew 13:26-30"
+        ]
+      },
+      "sv": {
+        "rank": 1,
+        "top": [
+          "Mark 4:1-5",
+          "Mark 4:11-15",
+          "Matthew 14:36",
+          "Matthew 13:21-25",
+          "Mark 4:31-35",
+          "Mark 12:1-5",
+          "Luke 3:6-10",
+          "Mark 5:1-5",
+          "Luke 8:1-5",
+          "Luke 15:21-25",
+          "Luke 13:6-10",
+          "Luke 8:6-10"
+        ]
+      }
+    },
+    {
+      "id": "camel",
+      "group": "direct",
+      "kind": "passage",
+      "k": 12,
+      "targets": [
+        "Matthew 19:21-25",
+        "Mark 10:21-25",
+        "Luke 18:21-25"
+      ],
+      "en": {
+        "rank": 2,
+        "top": [
+          "Luke 10:31-35",
+          "Mark 10:21-25",
+          "Matthew 14:36",
+          "Mark 6:56",
+          "John 9:6-10",
+          "Mark 5:41-43",
+          "Matthew 19:21-25",
+          "Matthew 18:6-10",
+          "Luke 18:21-25",
+          "Mark 8:21-25",
+          "Mark 13:36-37",
+          "Luke 6:41-45"
+        ]
+      },
+      "sv": {
+        "rank": 68,
+        "top": [
+          "Luke 10:31-35",
+          "Luke 14:31-35",
+          "Matthew 24:51",
+          "Luke 11:6-10",
+          "Mark 2:21-25",
+          "Matthew 23:21-25",
+          "Mark 1:6-10",
+          "Mark 5:41-43",
+          "Mark 15:46-47",
+          "Luke 14:21-25",
+          "Matthew 6:21-25",
+          "Luke 13:21-25"
+        ]
+      }
+    },
+    {
+      "id": "forgiveness",
+      "group": "life",
+      "kind": "passage",
+      "k": 12,
+      "targets": [
+        "Matthew 18:21-25",
+        "Luke 17:1-5"
+      ],
+      "en": {
+        "rank": 1,
+        "top": [
+          "Luke 17:1-5",
+          "Luke 15:31-32",
+          "Matthew 18:31-35",
+          "Matthew 7:1-5",
+          "John 16:6-10",
+          "Mark 13:36-37",
+          "John 6:36-40",
+          "Matthew 18:11-15",
+          "Luke 6:41-45",
+          "John 3:36",
+          "Matthew 12:31-35",
+          "Matthew 26:36-40"
+        ]
+      },
+      "sv": {
+        "rank": 2,
+        "top": [
+          "Luke 14:16-20",
+          "Luke 17:1-5",
+          "Luke 15:31-32",
+          "Luke 14:31-35",
+          "Luke 15:16-20",
+          "Luke 15:26-30",
+          "John 9:21-25",
+          "Matthew 18:16-20",
+          "Luke 9:61-62",
+          "Matthew 18:31-35",
+          "John 15:11-15",
+          "Mark 6:16-20"
+        ]
+      }
+    },
+    {
+      "id": "rent",
+      "group": "life",
+      "kind": "passage",
+      "k": 12,
+      "targets": [
+        "Matthew 6:26-30",
+        "Matthew 6:31-34",
+        "Luke 12:21-25",
+        "Luke 12:26-30"
+      ],
+      "en": {
+        "rank": 3,
+        "top": [
+          "Matthew 20:11-15",
+          "Mark 13:36-37",
+          "Luke 12:26-30",
+          "Matthew 6:31-34",
+          "Matthew 24:16-20",
+          "Matthew 18:31-35",
+          "Luke 21:11-15",
+          "Matthew 5:46-48",
+          "Luke 16:1-5",
+          "Luke 12:56-59",
+          "Matthew 18:16-20",
+          "Luke 19:21-25"
+        ]
+      },
+      "sv": {
+        "rank": 7,
+        "top": [
+          "Luke 16:1-5",
+          "Luke 19:21-25",
+          "Matthew 24:16-20",
+          "Matthew 20:11-15",
+          "Luke 12:56-59",
+          "Mark 13:11-15",
+          "Luke 12:26-30",
+          "Luke 12:21-25",
+          "Luke 11:6-10",
+          "Luke 14:31-35",
+          "Luke 18:11-15",
+          "Matthew 10:21-25"
+        ]
+      }
+    },
+    {
+      "id": "grief",
+      "group": "life",
+      "kind": "passage",
+      "k": 12,
+      "targets": [
+        "Matthew 5:1-5",
+        "John 11:31-35",
+        "Luke 6:21-25"
+      ],
+      "en": {
+        "rank": 25,
+        "top": [
+          "John 15:11-15",
+          "Mark 14:6-10",
+          "John 16:21-25",
+          "Matthew 18:6-10",
+          "John 10:26-30",
+          "Mark 13:36-37",
+          "John 14:26-30",
+          "Luke 21:31-35",
+          "Luke 7:11-15",
+          "John 14:16-20",
+          "Luke 15:31-32",
+          "Luke 7:46-50"
+        ]
+      },
+      "sv": {
+        "rank": 69,
+        "top": [
+          "John 15:11-15",
+          "Mark 9:46-50",
+          "John 14:26-30",
+          "John 10:26-30",
+          "Luke 14:31-35",
+          "John 8:51-55",
+          "Luke 12:26-30",
+          "Matthew 10:26-30",
+          "Mark 14:6-10",
+          "Matthew 18:6-10",
+          "John 16:21-25",
+          "Matthew 6:26-30"
+        ]
+      }
+    },
+    {
+      "id": "busy",
+      "group": "life",
+      "kind": "passage",
+      "k": 12,
+      "targets": [
+        "Luke 10:36-40",
+        "Luke 10:41-42"
+      ],
+      "en": {
+        "rank": 483,
+        "top": [
+          "Luke 12:26-30",
+          "Mark 13:16-20",
+          "John 10:26-30",
+          "Matthew 5:46-48",
+          "Matthew 24:16-20",
+          "Luke 14:26-30",
+          "John 17:11-15",
+          "John 15:11-15",
+          "Luke 14:6-10",
+          "Luke 6:46-49",
+          "Luke 15:6-10",
+          "Luke 14:16-20"
+        ]
+      },
+      "sv": {
+        "rank": 290,
+        "top": [
+          "John 15:11-15",
+          "John 14:26-30",
+          "Luke 18:1-5",
+          "Luke 7:46-50",
+          "John 10:26-30",
+          "Matthew 5:26-30",
+          "John 17:26",
+          "Matthew 7:21-25",
+          "John 10:16-20",
+          "Matthew 5:46-48",
+          "John 17:11-15",
+          "Luke 15:6-10"
+        ]
+      }
+    },
+    {
+      "id": "praise",
+      "group": "life",
+      "kind": "passage",
+      "k": 12,
+      "targets": [
+        "Matthew 6:1-5"
+      ],
+      "en": {
+        "rank": 45,
+        "top": [
+          "Matthew 5:46-48",
+          "Luke 12:26-30",
+          "Luke 6:26-30",
+          "Luke 14:26-30",
+          "Luke 14:16-20",
+          "John 15:16-20",
+          "John 15:11-15",
+          "Matthew 18:31-35",
+          "Matthew 9:36-38",
+          "Luke 15:6-10",
+          "Luke 6:46-49",
+          "Matthew 18:16-20"
+        ]
+      },
+      "sv": {
+        "rank": 29,
+        "top": [
+          "Mark 13:6-10",
+          "John 15:11-15",
+          "Luke 6:26-30",
+          "Luke 14:16-20",
+          "John 14:31",
+          "Luke 1:1-5",
+          "Luke 9:21-25",
+          "Luke 9:61-62",
+          "Luke 15:6-10",
+          "Luke 16:6-10",
+          "Luke 21:6-10",
+          "Luke 11:6-10"
+        ]
+      }
+    },
+    {
+      "id": "faith",
+      "group": "life",
+      "kind": "passage",
+      "k": 12,
+      "targets": [
+        "Mark 9:21-25",
+        "John 20:26-30"
+      ],
+      "en": {
+        "rank": 14,
+        "top": [
+          "John 5:46-47",
+          "Luke 12:26-30",
+          "Luke 12:31-35",
+          "Luke 21:11-15",
+          "Mark 11:21-25",
+          "Matthew 21:21-25",
+          "Matthew 5:46-48",
+          "Luke 6:46-49",
+          "Matthew 6:31-34",
+          "Matthew 6:6-10",
+          "John 9:36-40",
+          "John 14:11-15"
+        ]
+      },
+      "sv": {
+        "rank": 227,
+        "top": [
+          "Luke 11:46-50",
+          "Matthew 6:26-30",
+          "Matthew 18:16-20",
+          "Matthew 23:31-35",
+          "Matthew 23:11-15",
+          "Luke 12:26-30",
+          "John 10:16-20",
+          "Mark 9:41-45",
+          "Matthew 18:6-10",
+          "Matthew 5:46-48",
+          "Matthew 6:31-34",
+          "Luke 11:16-20"
+        ]
+      }
+    }
+  ]
+}

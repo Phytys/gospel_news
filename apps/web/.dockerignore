@@ -1,0 +1,14 @@
+*
+!package.json
+!package-lock.json
+!next.config.mjs
+!next-env.d.ts
+!postcss.config.mjs
+!tailwind.config.ts
+!tsconfig.json
+!public/
+!src/
+**/.env*
+**/*.pem
+**/*.key
+**/*.bak

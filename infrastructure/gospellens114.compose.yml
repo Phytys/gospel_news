@@ -1,0 +1,176 @@
+# Standalone first switch, pinned to the four reviewed WSL artifacts.
+# Use with -p gospellens114 and a private file containing only the GL114_ values.
+# Never combine with the legacy Compose file. See docs/CURSOR_PREFLIGHT.md.
+name: gospellens114
+
+x-service: &service
+  restart: unless-stopped
+  pull_policy: never
+  read_only: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  ulimits:
+    core: 0
+    nofile: 1024
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+  logging:
+    driver: local
+    options:
+      max-size: "5m"
+      max-file: "3"
+  stop_grace_period: 30s
+
+x-health: &health
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 20s
+
+# No model credentials or inherited production flags during this switch.
+x-runtime: &runtime
+  APP_ENV: production
+  APP_NAME: Gospel Lens
+  MAINTENANCE: "false"
+  PROVIDER_ENABLED: "false"
+  PROVIDER_DAILY_CALLS: "0"
+  PROVIDER_DAILY_CENTS: "0"
+  OPENROUTER_SITE_URL: ""
+  OPENROUTER_APP_TITLE: Gospel Lens
+  OPENROUTER_CHAT_MODEL: openai/gpt-5.6-terra
+  OPENROUTER_EMBED_MODEL: openai/text-embedding-3-large
+  OPENROUTER_EMBED_DIMENSIONS: "1536"
+  EMBEDDING_VERSION: ${GL114_EMBEDDING_VERSION:?Match the verified corpus version}
+  PROMPT_VERSION: v4
+  DAILY_TIMEZONE_DEFAULT: UTC
+
+services:
+  db:
+    <<: *service
+    image: sha256:559e6a8d3b44c30e778a55b4d7fb23642f94084bed1a1128e77050bcabfb7e56
+    user: "999:999"
+    cpus: 0.75
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 64
+    stop_grace_period: 60s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+      - /var/run/postgresql:rw,noexec,nosuid,nodev,size=8m,uid=999,gid=999,mode=0775
+    command:
+      - postgres
+      - -c
+      - max_connections=30
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - temp_file_limit=64MB
+      - -c
+      - max_parallel_workers=0
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_parameter_max_length_on_error=0
+    environment:
+      POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256 --auth-host=scram-sha-256
+      POSTGRES_DB: gospellens114
+      POSTGRES_USER: gospel_bootstrap
+      POSTGRES_PASSWORD: ${GL114_DB_PASSWORD:?Missing bootstrap password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", 'pg_isready -q -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+
+  api:
+    <<: *service
+    image: sha256:2d6fbbbfb7b9ad1bbbb9054e331367e45ebf8b0ca6ec2be2bb4e1b207b789645
+    user: "10001:10001"
+    cpus: 0.50
+    mem_limit: 384m
+    memswap_limit: 384m
+    pids_limit: 48
+    environment:
+      <<: *runtime
+      DATABASE_URL: postgresql+asyncpg://gospel_api:${GL114_API_PASSWORD:?Missing api role password}@db:5432/gospellens114
+      OPENROUTER_API_KEY: ""
+      CLIENT_HASH_KEY: ${GL114_CLIENT_HASH_KEY:?Missing independent hashing secret}
+      TRUSTED_HOSTS: 127.0.0.1,gospellens.resonancehub.app
+      TRUSTED_PROXIES: ""
+      CORS_ORIGINS: https://gospellens.resonancehub.app
+    networks: [database, api_edge]
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8010:8000"
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - python
+        - -c
+        - "import http.client as h; c=h.HTTPConnection('127.0.0.1',8000,timeout=3); c.request('GET','/ready'); exit(c.getresponse().status!=200)"
+
+  worker:
+    <<: *service
+    image: sha256:41156c296b2f3b75fc84c588d9c68b960752d0f5892b98b2009820654c481d77
+    user: "10002:10002"
+    cpus: 0.25
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 32
+    environment:
+      <<: *runtime
+      PROVIDER_ENABLED: "false"
+      DATABASE_URL: postgresql+asyncpg://gospel_worker:${GL114_WORKER_PASSWORD:?Missing worker role password}@db:5432/gospellens114
+      OPENROUTER_API_KEY: ""
+      OPENROUTER_DAILY_MODEL: openai/gpt-5.6-sol
+      DAILY_ENABLED: "false"
+      DAILY_GENERATION_TIME_UTC: "06:00"
+    networks: [database, worker_edge]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,time; exit(time.time()-os.stat('/tmp/worker-ready').st_mtime>90)"
+
+  web:
+    <<: *service
+    image: sha256:1a87629f0259075f02bed73c80786fa7553e3c31a2760644df4ffd7e8553503d
+    user: "1000:1000"
+    cpus: 0.50
+    mem_limit: 384m
+    memswap_limit: 384m
+    pids_limit: 48
+    networks: [web_edge]
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/',{signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+# Each edge bridge is project-local. Egress controls still need independent verification.
+networks:
+  database:
+    internal: true
+  api_edge: {}
+  worker_edge: {}
+  web_edge: {}
+
+volumes:
+  pgdata:
+    name: gospellens114_pgdata
+    external: true

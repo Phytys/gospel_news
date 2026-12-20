@@ -1,85 +1,78 @@
-/**
- * API base URL:
- * - Local dev: set NEXT_PUBLIC_API_URL=http://localhost:8000 (browser calls API on another port; CORS on API).
- * - Production behind nginx (same host): leave empty or unset → requests use same origin, e.g. /api/v1/ask
- * - Production split hosts: set NEXT_PUBLIC_API_URL=https://api.yourdomain.com
- */
-function apiPrefix(): string {
-  const b = (process.env.NEXT_PUBLIC_API_URL ?? "").trim();
-  if (!b) return "";
-  return b.replace(/\/$/, "");
+import type { Language } from "./copy";
+import type { MapPoint } from "@/components/MapExplorer";
+
+const base = process.env.NODE_ENV === "development"
+  ? (process.env.NEXT_PUBLIC_API_URL ?? "").trim().replace(/\/$/, "")
+  : "";
+
+export class RequestError extends Error {
+  constructor(public status: number) {
+    super(`HTTP ${status}`);
+  }
 }
 
-function apiUrl(path: string): string {
-  const p = path.startsWith("/") ? path : `/${path}`;
-  const prefix = apiPrefix();
-  if (!prefix) return p;
-  return `${prefix}${p}`;
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(`${base}/api/v1/${path}`, { ...options, cache: "no-store", redirect: "error", credentials: "omit" });
+  if (!response.ok) throw new RequestError(response.status);
+  return response.json();
 }
 
-export async function postAsk(text: string, savePrompt = false) {
-  const r = await fetch(apiUrl("/api/v1/ask"), {
+export type Passage = {
+  id: string;
+  ref_label: string;
+  primary_text: string;
+  language: Language;
+  source_translation: string;
+  tradition: "canonical" | "thomas";
+};
+
+export type Notes = {
+  language: Language;
+  thomas: Passage;
+  interpretation_ai_assisted: string;
+  plain_reading_ai_assisted: string;
+  deeper_reading_ai_assisted: string;
+  why_matched_ai_assisted: string;
+  tension_ai_assisted: string | null;
+  practical_step_ai_assisted?: string | null;
+  reflection_questions_ai_assisted: string[];
+  generation_model: string;
+  generation_prompt_version: string;
+};
+
+export type AskEdition = Notes & { canonical: Passage[]; theme_labels: string[] };
+export type AskResponse = AskEdition & { alternate: AskEdition };
+
+export function postAsk({ text, language }: { text: string; language: Language }) {
+  return request<AskResponse>("ask", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      text,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      save_prompt: savePrompt,
-    }),
+    body: JSON.stringify({ text, language }),
   });
-  if (!r.ok) throw new Error(await r.text());
-  return r.json();
 }
 
-export type DailyArchiveRow = {
-  entry_date: string;
-  theme_label: string;
-};
+export type DailyArchiveRow = { entry_date: string; theme_label: string };
+export type DailyEntry = Notes & DailyArchiveRow & { canonical: Passage; daily_rationale_ai_assisted: string };
 
-export async function getDailyArchive(): Promise<{ entries: DailyArchiveRow[] }> {
-  const r = await fetch(apiUrl("/api/v1/daily/archive"), { cache: "no-store" });
-  if (!r.ok) throw new Error(await r.text());
-  return r.json();
+export function getDailyArchive(lang: Language) {
+  return request<{ entries: DailyArchiveRow[] }>(`daily/archive?language=${lang}`);
 }
 
-export type DailyEntry = {
-  entry_date: string;
-  theme_label: string;
-  daily_rationale_ai_assisted: string;
-  canonical?: { ref_label?: string; primary_text: string };
-  thomas?: { ref_label?: string; primary_text: string };
-  /** Together: how the pair speaks as one reading (AI-assisted). */
-  interpretation_ai_assisted: string;
-  plain_reading_ai_assisted?: string;
-  deeper_reading_ai_assisted?: string;
-  why_matched_ai_assisted?: string;
-  tension_ai_assisted?: string | null;
-  reflection_questions_ai_assisted?: string[];
-  generation_model?: string;
-  generation_prompt_version?: string;
-};
-
-/** User's local calendar date as YYYY-MM-DD (for "today" daily — avoids server UTC vs your midnight). */
 export function localCalendarDateIso(): string {
   const d = new Date();
-  const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return `${d.getFullYear()}-${m}-${day}`;
 }
 
-/** 404 → no row for that date (not an error). Pass explicit YYYY-MM-DD for "today" (see localCalendarDateIso). */
-export async function getDaily(date?: string): Promise<DailyEntry | null> {
-  const q = date ? `?d=${encodeURIComponent(date)}` : "";
-  const r = await fetch(apiUrl(`/api/v1/daily${q}`), { cache: "no-store" });
-  if (r.status === 404) return null;
-  if (!r.ok) throw new Error(await r.text());
-  return r.json();
+export function getDaily(date: string, lang: Language) {
+  return request<DailyEntry>(`daily?d=${encodeURIComponent(date)}&language=${lang}`);
 }
 
-export async function getMap(tradition?: string) {
-  const q = tradition ? `?tradition=${encodeURIComponent(tradition)}` : "";
-  const r = await fetch(apiUrl(`/api/v1/map${q}`), { cache: "no-store" });
-  if (!r.ok) throw new Error(await r.text());
-  return r.json();
+export function getMap() {
+  return request<{ points: MapPoint[] }>("map?tradition=all");
+}
+
+export function getNode(id: string, lang: Language) {
+  return request<Passage>(`map/node/${encodeURIComponent(id)}?language=${lang}`);
 }

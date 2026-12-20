@@ -1,0 +1,5 @@
+# The offline benchmark pins the exact UTF-8 bytes of its public cases.
+tests/fixtures/retrieval_cases.json text eol=lf
+docs/evidence/*.json text eol=lf
+scripts/gospel_inventory.sh text eol=lf
+infrastructure/gospellens114.compose.yml text eol=lf

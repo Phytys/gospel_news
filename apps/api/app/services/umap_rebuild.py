@@ -1,75 +1,63 @@
-"""Offline UMAP projection for map_points (uses embeddings from text_embeddings).
-
-Pipeline (all computed from data — no hand-waved theme labels):
-1. Stack embedding vectors for the active model/version.
-2. UMAP (cosine) → 2D coordinates (x, y): nearby points = closer meaning in embedding space.
-3. KMeans on those 2D coordinates → region id + label "Region N" for coloring/tooltips
-   (partitions the *visible* layout; not a second semantic claim beyond UMAP).
-"""
+"""Offline-only UMAP projection. The caller owns source order and persistence."""
 
 from __future__ import annotations
 
-from typing import List, Tuple
-
 import numpy as np
-from sklearn.cluster import KMeans
-from sqlalchemy import delete, select
-from umap import UMAP
 
-from ..db import AsyncSessionLocal, init_db_schema
-from ..models import MapPoint, SourceText, TextEmbedding
-from ..settings import settings
+from ..embeddings import MAX_DIMENSIONS, validate_vector
 
-
-def _kmeans_regions(xy: np.ndarray) -> np.ndarray:
-    """Cluster the UMAP plane so map colors match spatial groupings (real algorithm, not a label list)."""
-    n = len(xy)
-    # Roughly one region per few hundred points, capped (tune as library grows).
-    k = min(24, max(3, n // 200))
-    k = min(k, max(2, n - 1))
-    model = KMeans(n_clusters=k, random_state=42, n_init=10)
-    return model.fit_predict(xy)
+# The four Gospels plus Thomas fit in ~4,700 rows, including passage chunks.
+# Bound the dense float32 input to 80 MB before initiating any UMAP work.
+MAX_ROWS = 10_000
+MAX_CELLS = 20_000_000
 
 
-async def run_rebuild_umap() -> int:
-    await init_db_schema()
-    async with AsyncSessionLocal() as session:
-        res = await session.execute(
-            select(SourceText, TextEmbedding)
-            .join(TextEmbedding, TextEmbedding.source_text_id == SourceText.id)
-            .where(
-                TextEmbedding.embedding_model == settings.openrouter_embed_model,
-                TextEmbedding.embedding_dim == settings.openrouter_embed_dimensions,
-                TextEmbedding.embedding_version == settings.embedding_version,
-            )
+def _project(matrix: np.ndarray) -> np.ndarray:
+    # Keep JIT compilation and offline dependencies out of the web service.
+    from threadpoolctl import threadpool_limits
+    from umap import UMAP
+
+    with threadpool_limits(limits=1):
+        reducer = UMAP(
+            n_components=2,
+            metric="cosine",
+            n_neighbors=min(15, len(matrix) - 1),
+            min_dist=0.1,
+            init="random",
+            compatibility_layout=True,  # Keep umap_v1 on the original layout algorithm.
+            random_state=42,
+            n_epochs=200,
+            n_jobs=1,
+            low_memory=True,
         )
-        pairs: List[Tuple[SourceText, TextEmbedding]] = list(res.all())
-        if len(pairs) < 10:
-            raise RuntimeError("Need at least 10 embedded texts for UMAP")
+        return reducer.fit_transform(matrix)
 
-        ids = [st.id for st, _ in pairs]
-        mat = np.array([te.embedding for _, te in pairs], dtype=np.float32)
 
-        n_neighbors = min(15, max(2, len(mat) - 1))
-        reducer = UMAP(n_neighbors=n_neighbors, min_dist=0.1, metric="cosine", random_state=42)
-        xy = reducer.fit_transform(mat)
+def build_map(vectors: list[list[float]] | np.ndarray) -> list[tuple[float, float]]:
+    """Project validated vectors to umap_v1 coordinates in the same order."""
+    if isinstance(vectors, np.ndarray) and vectors.ndim == 2 and vectors.dtype == np.float32:
+        rows, dimensions = vectors.shape
+    elif isinstance(vectors, list) and vectors and isinstance(vectors[0], list):
+        rows, dimensions = len(vectors), len(vectors[0])
+    else:
+        raise ValueError("Invalid map input")
+    if not 4 <= rows <= MAX_ROWS:
+        raise ValueError("Invalid number of map sources")
+    if not 1 <= dimensions <= MAX_DIMENSIONS or rows * dimensions > MAX_CELLS:
+        raise ValueError("Invalid map matrix dimensions")
+    if isinstance(vectors, np.ndarray):
+        if not np.isfinite(vectors).all() or not vectors.any(axis=1).all():
+            raise ValueError("Expected finite, nonzero map vectors")
+        matrix = vectors
+    else:
+        matrix = np.empty((rows, dimensions), dtype=np.float32)
+        for i, vector in enumerate(vectors):
+            matrix[i] = validate_vector(vector, dimensions)
 
-        region_labels = _kmeans_regions(xy)
-
-        await session.execute(delete(MapPoint).where(MapPoint.projection_name == "umap_v1"))
-        await session.commit()
-
-        for i, sid in enumerate(ids):
-            rid = int(region_labels[i])
-            session.add(
-                MapPoint(
-                    source_text_id=sid,
-                    projection_name="umap_v1",
-                    x=float(xy[i, 0]),
-                    y=float(xy[i, 1]),
-                    cluster_id=str(rid),
-                    cluster_label=f"Region {rid + 1}",
-                )
-            )
-        await session.commit()
-        return len(ids)
+    xy = _project(matrix)
+    if not isinstance(xy, np.ndarray) or xy.shape != (rows, 2) or xy.dtype.kind != "f":
+        raise ValueError("Unexpected UMAP output shape or type")
+    # map_points.x and .y use PostgreSQL NUMERIC(20, 10).
+    if not np.isfinite(xy).all() or (np.abs(xy) >= 10**10).any():
+        raise ValueError("Invalid UMAP coordinate")
+    return [(float(x), float(y)) for x, y in xy]

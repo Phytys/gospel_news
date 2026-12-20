@@ -1,0 +1,7 @@
+# Local development, source audit and offline corpus construction.
+# Install with: python -m pip install --require-hashes -r requirements.txt
+-r requirements.runtime.in
+-c requirements.runtime.lock
+beautifulsoup4>=4.12.0
+umap-learn>=0.5.6
+scikit-learn>=1.4.0

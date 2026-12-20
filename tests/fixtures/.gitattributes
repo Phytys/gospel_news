@@ -1,0 +1,2 @@
+# Keep the fixture checksum stable on Windows and Linux.
+Thomas-parser-fixture.html text eol=lf

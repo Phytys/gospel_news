@@ -1,192 +1,27 @@
-# Deploying Gospel Resonance as a Subdomain on resonancehub.app
+# Gospel Lens on a shared domain
 
-> **Repo layout:** Deploy from the repository root using `docker-compose.yml` (services: `db`, `api`, `worker`, `web`). Code lives under `apps/api`, `apps/web`, `apps/worker`. Set `POSTGRES_DB` / `DATABASE_URL` in `.env` so they agree (see `.env.example`).
+Use the [operations guide](CURSOR_PREFLIGHT.md) for the owner's requested task. The first switch keeps nginx, DNS, TLS, firewall rules and all other applications unchanged.
 
-**Purpose:** Deploy Gospel Resonance (FastAPI + Postgres + worker + Next.js) as a subdomain on your VPS.
+## Routing contract
 
-**Difference from static apps:** This is a **full-stack app** (Docker, Postgres, API + Next.js). It does not use the `rsync dist/` pattern alone. Compose runs the stack; **nginx** terminates TLS and splits traffic: **`/` → web (3000)**, **`/api/` → API (8000)**. Details: **[DEPLOYMENT.md](DEPLOYMENT.md)**.
+Confirm the current Gospel Lens vhost and upstreams before switching. The [standalone release file](../infrastructure/gospellens114.compose.yml) expects `https://gospellens.resonancehub.app`.
 
-Use **placeholders** below — do not commit real SSH hostnames, keys, or `.env` values.
+| Traffic | Expected destination |
+|---|---|
+| Web pages and assets | Gospel Lens web on `127.0.0.1:3000` |
+| Approved public API routes under `/api/v1/` | Gospel Lens API on `127.0.0.1:8010`, forwarded to container port 8000. |
+| PostgreSQL | Private application network on container port 5432. The candidate publishes no database port. Verify any dependency on the old loopback mapping before cutover. |
+| Admin, schema setup, ingest, map rebuild, internal diagnostics and database traffic | No public route. Keep maintenance outside the HTTP service. |
 
----
+Reject port conflicts and unexplained overrides. Never reuse another service's listener, broaden a bind, register a wildcard hostname, change the default vhost or enable a parent-domain policy affecting sibling sites. Limit any future proposal to Gospel Lens. A necessary shared infrastructure change requires its own review.
 
-## 1. Server access
+## Acceptance tests using local fixtures
 
-| Item | Example |
-|------|---------|
-| **VPS public IP** | Your DNS A record target (e.g. `203.0.113.10` — replace with your real IP) |
-| **SSH** | `ssh -i ~/.ssh/id_ed25519 root@YOUR_VPS_IP` (use your key path) |
+1. **Routing.** Use a disposable proxy, a fake Gospel Lens origin and a sibling test origin on a reserved test domain. Verify exact host and path handling at both proxy and app. Reject unknown hosts, admin paths and ambiguous routing. Verify that no request falls through to another app. Test the direct API boundary too. A loopback listener may be reachable by other processes on the same machine.
+2. **Client identity.** At the trusted boundary, discard untrusted forwarding headers and set the verified host, scheme and client address. Trust only explicit proxy peers in the app. Test two distinct readers and conflicting forwarded values. Use a configured canonical origin for links, checkout callbacks and redirects. A request header cannot select a destination.
+3. **Browser isolation.** Build with an empty `NEXT_PUBLIC_API_URL` for relative same-origin requests. Inspect the built app because Next.js embeds the value at build time. Reject unexpected browser API targets. Disable unnecessary CORS or match exact approved origins. Sibling subdomains are different origins but may be same-site. Require exact Origin checks and CSRF protection for cookie-authenticated changes. A payment webhook must rely on the verified provider signature and use no browser session. For future sessions use host-only `__Host-` cookies with Secure, HttpOnly, SameSite and Path=/, without Domain. Test that a sibling cannot access a session or authorize a change.
+4. **Private content.** Use no-store responses and bypass shared caches for reflections, private downloads, billing and links. Suppress sensitive referrers. Log only approved fields such as route templates, status and elapsed time. Exclude raw URLs, query strings, tokens, cookies, request headers and bodies from proxy and application logs. Apply a restrictive content security policy, framing protection and MIME sniffing protection. Verify with synthetic markers in success and failure cases. Keep public assets free of private issues.
+5. **Outbound traffic.** Separate the database network from any permitted outbound path. Deny host services, metadata, sibling apps and unrelated private networks, including through redirected requests or changed address resolution. Restrict external destinations to the required service and purpose. During local tests allow only controlled doubles. Use synthetic destinations and policy tests. Never try real neighboring apps or metadata endpoints. Do not change host-wide firewall rules.
+6. **Availability.** Bound request bodies, connection counts, upstream waits and response sizes. Use shared app-level limits for paid work. Confirm local maintenance and overload responses do not consume provider calls or affect the sibling fixture. Separate minimal liveness from verified readiness. Health checks must never run migrations, generate content or call a provider.
 
----
-
-## 2. Prerequisites on the Server
-
-- **Docker** and **Docker Compose** (`docker compose` or `docker-compose`)
-- **nginx** (already present)
-- **certbot** (for TLS)
-
----
-
-## 3. Deployment Steps
-
-### 3.1 Clone the Repo on the Server
-
-```bash
-export VPS_IP=YOUR_VPS_IP
-export SSH_KEY=~/.ssh/id_ed25519
-ssh -i "$SSH_KEY" "root@${VPS_IP}" "sudo mkdir -p /opt/gospellens && sudo chown \$USER:\$USER /opt/gospellens"
-# From your machine, rsync (excludes `.env`):
-rsync -avz --exclude='.git' --exclude='venv' --exclude='.venv' --exclude='.env' \
-  -e "ssh -i $SSH_KEY" \
-  ./ "root@${VPS_IP}:/opt/gospellens/"
-```
-
-Or clone via git on the server:
-
-```bash
-ssh -i ~/.ssh/id_ed25519 "root@${VPS_IP}"
-cd /opt
-git clone <your-repo-url> gospellens
-cd gospellens
-```
-
-### 3.2 Create `.env` on the Server
-
-```bash
-ssh -i ~/.ssh/id_ed25519 "root@${VPS_IP}"
-cd /opt/gospellens
-cp .env.example .env
-nano .env  # or vim
-```
-
-Edit `.env` with:
-
-- `OPENROUTER_API_KEY` — your real key (never commit)
-- `POSTGRES_PASSWORD` — strong, unique password
-- `ADMIN_TOKEN` — random token for admin endpoints
-- `APP_BASE_URL` — your public site URL
-- `DATABASE_URL` — must match `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` and use `db:5432` (Docker hostname)
-- For same-origin browser → API: `NEXT_PUBLIC_API_URL=` empty or full site URL — see [DEPLOYMENT.md](DEPLOYMENT.md)
-
-### 3.3 Avoid port conflicts
-
-If `8000` or `5432` is already in use on the host, edit **root** `docker-compose.yml` host port mappings (e.g. `8001:8000`, `5433:5432`) and point nginx `proxy_pass` at the **host** ports you chose.
-
-### 3.4 Start the stack
-
-```bash
-cd /opt/gospellens
-docker compose up -d --build
-# or: docker-compose up -d --build
-```
-
-### 3.5 Bootstrap corpus, map, and daily
-
-See [README.md](../README.md) bootstrap block. Short form:
-
-```bash
-docker compose exec api python -m app.ingest_pipeline
-docker compose exec api python -c "import asyncio; from app.services.umap_rebuild import run_rebuild_umap; asyncio.run(run_rebuild_umap())"
-# then generate daily (Python one-liner in README)
-```
-
-### 3.6 Add Nginx Server Block
-
-**Important:** The UI is **Next.js on port 3000**; the API is **FastAPI on port 8000**. Proxy **`/api/`** to the API and **`/`** to the web app (same pattern as [DEPLOYMENT.md](DEPLOYMENT.md)).
-
-```bash
-ssh -i ~/.ssh/id_ed25519 "root@${VPS_IP}"
-sudo nano /etc/nginx/sites-available/your-site
-```
-
-Example `server` block (replace `YOUR_DOMAIN` and ports if you remapped Compose):
-
-```nginx
-server {
-    listen 80;
-    listen [::]:80;
-    server_name YOUR_DOMAIN;
-
-    location /api/ {
-        proxy_pass http://127.0.0.1:8000/api/;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-```
-
-If you mapped the API to another host port (e.g. `8010:8000`), use that port in `proxy_pass` for `/api/`.
-
-### 3.7 DNS
-
-Add an **A record** pointing your subdomain to your **VPS public IPv4 address**.
-
-### 3.8 TLS
-
-```bash
-sudo certbot --nginx -d YOUR_DOMAIN
-```
-
-### 3.9 Reload Nginx
-
-```bash
-sudo nginx -t
-sudo systemctl reload nginx
-```
-
----
-
-## 4. Quick Reference
-
-| Step | Command / Action |
-|------|------------------|
-| 1. Deploy code | `rsync` or `git clone` to `/opt/gospellens` |
-| 2. Create `.env` | `.env.example` → `.env`, edit secrets + `DATABASE_URL` |
-| 3. Start stack | `docker compose up -d --build` |
-| 4. Bootstrap | [README.md](../README.md): `ingest_pipeline` → `run_rebuild_umap` → `generate_daily_for_date` |
-| 5. Nginx | `/api/` → API port on localhost, `/` → web on localhost |
-| 6. DNS | A record → server IP |
-| 7. TLS | `sudo certbot --nginx -d YOUR_DOMAIN` |
-| 8. Reload | `sudo nginx -t && sudo systemctl reload nginx` |
-
----
-
-## 5. Port Mapping
-
-| Service | Container port | Typical host (Compose `ports:`) |
-|---------|----------------|----------------------------------|
-| API | 8000 | 8000 (or another if 8000 is taken) |
-| Web | 3000 | 3000 |
-| Postgres | 5432 | 5432 (or another if the host already runs Postgres) |
-
----
-
-## 6. Safety Notes
-
-- **Never** commit `.env` with real keys
-- **Never** overwrite other apps’ data on the shared server without checking paths
-- **Always** run `nginx -t` before `systemctl reload nginx`
-
----
-
-## 7. Summary (ops / agent handoff)
-
-**Gospel Resonance subdomain**
-
-- **Server:** your VPS (IP from DNS)
-- **SSH:** your user + key; `App path:` `/opt/gospellens` (or your choice)
-- **Stack:** Docker Compose — `db`, `api`, `worker`, `web`
-- **Nginx:** `https://…/api/*` → API on localhost; `https://…/` → Next.js on localhost
-- **Full guide:** [DEPLOYMENT.md](DEPLOYMENT.md) and this file
+Document the tested policy, sanitized evidence and anything the local test cannot establish. An unverified proxy chain, effective network boundary or host capacity keeps the [release hold](SECURITY_REVIEW.md) in place.

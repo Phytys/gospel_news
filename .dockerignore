@@ -1,0 +1,28 @@
+# The API and scheduler share this context. Admit only required runtime files.
+**
+!apps/
+!apps/api/
+!apps/api/requirements.runtime.lock
+!apps/api/app/
+!apps/api/app/**/
+!apps/api/app/**/*.py
+!apps/api/app/*.py
+!apps/api/config/
+!apps/api/config/daily_themes.json
+!apps/api/config/sv1917.json
+!apps/api/config/themes.sv.json
+!apps/worker/
+!apps/worker/main.py
+# Never include private overrides, DB backups or keys in a runtime context.
+**/.*
+**/__pycache__/
+**/*.local.*
+**/*secret*
+**/*credential*
+**/*backup*
+**/patch_daily_example.py
+# Offline tools have separate credentials and dependencies.
+apps/api/app/candidate.py
+apps/api/app/check_thomas.py
+apps/api/app/ingest_pipeline.py
+apps/api/app/services/umap_rebuild.py
