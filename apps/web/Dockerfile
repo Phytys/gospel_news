@@ -11,6 +11,10 @@ ARG NEXT_PUBLIC_API_URL=""
 RUN npm run build && chmod -R a+rX .next/standalone .next/static public
 
 FROM base AS runtime
+# The standalone server only needs Node. Keep install tools out of the running image.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+    /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-v*
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
