@@ -2,7 +2,7 @@
 
 Reflect on everyday choices through passages from the four Gospels and a saying from the noncanonical Gospel of Thomas. Read in English or Swedish. Published sources and AI-assisted notes appear separately.
 
-**Cursor agents** should start with the [v2 implementation prompt](docs/CURSOR_PROMPT.md). The [Gospel Lens handoff](docs/README.md) indexes the product decisions, bilingual samples, model tests and reader support research.
+**Cursor agents** should start with the [v2.1 implementation prompt](docs/CURSOR_PROMPT.md). The [Gospel Lens handoff](docs/README.md) indexes the product decisions, bilingual samples, model tests and reader support research.
 
 ## Upgrading an existing installation
 
@@ -25,14 +25,14 @@ Reflect and translations of older notes use the chat model. New shared Daily rea
 
 ## Checks
 
-From the repository root, install the API requirements in a Python 3.12 virtual environment. The unit tests use no provider key or live database.
+Run these baseline checks in a disposable, clean checkout without a developer environment file, secrets or access to live services. Use a Python 3.12 virtual environment and disable Next.js telemetry. Dependency installation needs package registry access. The unit tests use no provider key or live database. These checks do not start Compose or certify that the current dependencies are safe for release.
 
 ```bash
 python -m pip install -r apps/api/requirements.txt
 PYTHONPATH=apps/api python -m unittest discover -s tests/unit -v
 cd apps/web
 npm install
-npm run build
+NEXT_TELEMETRY_DISABLED=1 npm run build
 ```
 
 ## Stack
@@ -42,76 +42,15 @@ npm run build
 - **apps/worker** — APScheduler daily generation
 - **scripts** — ingest, UMAP rebuild, daily CLI
 
-## Quick start
+## Local development and shared-host safety
 
-```bash
-cp .env.example .env
-# Set OPENROUTER_API_KEY, ADMIN_TOKEN, POSTGRES_* and DATABASE_URL (user/db/password must match — see docs/DEPLOYMENT.md)
+The [Cursor prompt](docs/CURSOR_PROMPT.md) starts with the offline Thomas regression. Use the [isolation checks](docs/DEPLOYMENT.md#before-a-local-database-build) before starting a disposable database. Use synthetic data, local provider doubles and a clean, explicitly selected test environment. Keep real credentials and the diverged WSL working tree out of this process.
 
-docker compose up -d --build
-```
-
-If your machine only has Compose v1, use a hyphen: `docker-compose up -d --build`. If Docker says **permission denied** on the socket, add your user to the `docker` group or run via `sg docker -c 'docker-compose up -d --build'`.
-
-**Full deploy steps (local + VPS, Postgres alignment, troubleshooting):** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
-
-Bootstrap a **new, empty database** inside the API container.
-
-```bash
-# 1) Required once: texts + embeddings (Ask, Daily, Map all need this).
-docker compose exec api python -m app.ingest_pipeline
-
-# 2) Optional: Map tab only — UMAP projection (not required for Daily).
-docker compose exec api python -c "import asyncio; from app.services.umap_rebuild import run_rebuild_umap; asyncio.run(run_rebuild_umap())"
-
-# 3) Optional: only if you want today’s daily immediately — worker/API usually create it automatically after deploy.
-docker compose exec api python -c "
-import asyncio
-from datetime import date
-from app.db import AsyncSessionLocal, init_db_schema
-from app.services.daily_service import generate_daily_for_date
-async def main():
-    await init_db_schema()
-    async with AsyncSessionLocal() as s:
-        await generate_daily_for_date(s, date.today())
-asyncio.run(main())
-"
-```
-
-- **API:** http://localhost:8000 — OpenAPI at `/docs`
-- **Web:** http://localhost:3000
-
-### VPS setup from a working tree
-
-> The following script copies local changes and rebuilds on the server. Do not use it for the shared Gospel Lens installation. See the [current safety requirements](docs/CURSOR_PROMPT.md).
-
-Use [scripts/deploy-vps-rsync.sh](scripts/deploy-vps-rsync.sh): rsync from your laptop to the VPS (`.env` is **not** copied—keep secrets only on the server), then SSH runs `docker compose up -d --build`.
-
-```bash
-chmod +x scripts/deploy-vps-rsync.sh
-export VPS_HOST=root@YOUR_SERVER_IP
-export VPS_PATH=/opt/gospellens
-export SSH_IDENTITY=~/.ssh/your_key   # optional
-./scripts/deploy-vps-rsync.sh
-```
-
-On the VPS, create `.env` once from `.env.example` if you have not already. Nginx/TLS: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/SUBDOMAIN_DEPLOYMENT.md](docs/SUBDOMAIN_DEPLOYMENT.md).
+**Do not run the legacy transfer script or a routine rebuild on the shared VPS.** The script copies working-tree files and builds on the target. An override can expose ports, and changing the Compose project can select an empty volume. The current ingest can delete existing sources. See the [security findings](docs/SECURITY_REVIEW.md) and [release checklist](docs/DEPLOYMENT.md#future-release-checklist).
 
 ### Automatic daily generation
 
-The **`worker`** container runs a scheduler (APScheduler) that calls the same logic as `POST /api/v1/admin/generate-daily` once per **calendar day** in UTC.
-
-- **`DAILY_GENERATION_TIME_UTC`** — when to run, e.g. `06:00` (default). Format `HH:MM` 24h.
-- **`RUN_DAILY_ON_STARTUP`** — worker runs one daily generation when it starts (default **`true`**) so deploys are not stuck until the next cron.
-- **`ENSURE_DAILY_ON_API_STARTUP`** — API process also ensures today’s daily exists shortly after startup (default **`true`**). Set `false` if you only want the worker to generate. Corpus must still be ingested once (`ingest_pipeline`).
-
-Ensure `docker compose` includes **`worker`** (`docker compose ps` should show it **Up**). After changing these variables, restart the worker: `docker compose up -d worker`.
-
-Admin (header `X-Admin-Token`):
-
-- `POST /api/v1/admin/ingest-texts`
-- `POST /api/v1/admin/rebuild-map`
-- `POST /api/v1/admin/generate-daily`
+On the reviewed code, the API and worker both initialize the schema. The worker schedules Daily at `DAILY_GENERATION_TIME_UTC` (default 06:00 UTC). `RUN_DAILY_ON_STARTUP` and `ENSURE_DAILY_ON_API_STARTUP` default to true. Disabling both leaves the scheduler active. Opening Daily can still generate a missing reading for today or tomorrow. Opening an older entry in Swedish can request a translation. The [Cursor task](docs/CURSOR_PROMPT.md) requires read-only GETs, explicit readiness checks and bounded worker jobs before release.
 
 ## Docs
 
@@ -123,14 +62,14 @@ Admin (header `X-Admin-Token`):
 | [docs/DATA_MODEL.md](docs/DATA_MODEL.md) | Postgres tables |
 | [docs/PROMPT_RULES.md](docs/PROMPT_RULES.md) | LLM guardrails |
 | [docs/PRIVACY.md](docs/PRIVACY.md) | Prompt storage & privacy |
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | **Deploy runbook** (local + VPS rsync), nginx, TLS, `NEXT_PUBLIC_API_URL` |
-| [docs/SUBDOMAIN_DEPLOYMENT.md](docs/SUBDOMAIN_DEPLOYMENT.md) | VPS subdomain (e.g. resonancehub) — server path, nginx |
+| [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) | Findings, evidence and required regression tests |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Local isolation, future authorization and recovery requirements |
+| [docs/SUBDOMAIN_DEPLOYMENT.md](docs/SUBDOMAIN_DEPLOYMENT.md) | Dedicated vhost, proxy trust, cookies and network isolation |
 
 ## Security (GitHub)
 
-- **Never commit `.env`** — it is gitignored; use `.env.example` only with placeholders.
-- If you ever committed real keys or tokens, **rotate them** in OpenRouter and on the server (Git history may still contain them).
-- Deployment docs use **placeholders** for hosts and SSH keys — keep real IPs and key names out of the repo.
+- Use placeholders in the repository. Keep real secrets, environment files, private records, access details and backups out of commits, images and logs.
+- Report suspected credential exposure privately to the owner for authorized revocation and rotation. Never paste the credential in an issue or review.
 
 ## License / responsibility
 

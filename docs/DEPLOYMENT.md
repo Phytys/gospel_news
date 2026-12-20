@@ -1,175 +1,38 @@
-# Gospel Lens — Deployment Guide
+# Gospel Lens release safeguards
 
-> **Existing shared installation.** Follow the [v2 implementation prompt](CURSOR_PROMPT.md) for the local pre-launch build. No VPS work is authorized. Avoid working-tree rsync, volume resets and initial ingest on the shared host.
+**Release on hold.** The [Cursor task](CURSOR_PROMPT.md) permits local implementation and testing only. No merge, VPS access, live backup, deployment or payment activation is authorized. The [security review](SECURITY_REVIEW.md) describes the current code. This page defines acceptance criteria for future work.
 
-## How to deploy (step by step)
+The legacy working-tree transfer script can copy uncommitted overrides and trigger unrestricted builds. Do not use it. Changing the Compose project can select an empty volume. Rebuilding the current code alone would leave the installed Thomas data damaged.
 
-### A. On your laptop (local Docker)
+## Before a local database build
 
-1. **Copy env** — `cp .env.example .env` and set at least `OPENROUTER_API_KEY`, `ADMIN_TOKEN`, and Postgres settings.
-2. **Align Postgres with `DATABASE_URL`** — The **`db`** container reads `POSTGRES_USER`, `POSTGRES_DB`, and `POSTGRES_PASSWORD`. They must match the user, database name, and password inside `DATABASE_URL` (same values as in `.env.example`’s pattern). If you only set `DATABASE_URL` and omit `POSTGRES_USER` / `POSTGRES_DB`, Compose falls back to defaults and the API will fail to authenticate.
-3. **Start the stack** (from the repo root):
+1. **Isolate the test run.** Use a clean worktree and an explicitly verified local engine. Select a unique disposable project for tests only. Pass explicit Compose files, project name, directory and placeholder environment. Reject inherited contexts, automatic overrides, external volumes and conflicting project labels. Do not use a real environment file. Do not print rendered secrets. Before creating resources, abort on a collision with any pre-existing container, network, volume, port or path. Track exact resource IDs for cleanup.
+2. **Check effective configuration.** Compare expected and rendered service names, images, mounts, networks, port addresses and restart policies. Reject wildcard binds including IPv6, host networking, host namespaces, shared networks, privileged mode, socket mounts and unnecessary capabilities. Inspect the running disposable containers for actual bindings, mounts, users, security options and applied cgroup limits. Fail the check if the engine ignores a required control. Test unsafe variants by rejecting configuration before start.
+3. **Isolate data and credentials.** Use separate test credentials for the existing fixture, candidate and synthetic neighbor. Keep PostgreSQL internal where possible. Restrict connectivity and database privileges to each intended principal. PostgreSQL may grant database connection to PUBLIC by default. Prove denial against the other fixtures without changing global privileges on any shared system. Separate offline bootstrap, corpus builder, API and worker. Use a read-only audit role. No runtime administrator credentials, schema DDL, cross-database access or corpus mutation.
+4. **Control resource use before load.** Define the budgets below for the disposable test environment. Keep the synthetic neighbor on a separate network. A separate observer can measure both services. Do not connect application containers to the neighbor. Use only a bounded normal workload and controlled failures within the local limits. Never test load on the VPS.
 
-   ```bash
-   docker compose up -d --build
-   ```
+## Evidence required for isolation
 
-   If you only have Compose v1:
+| Area | Record before, during and after a build, normal traffic, provider failure and recovery |
+|---|---|
+| CPU, RAM and process count | Enforced per-service limits, total allowance including overlap during replacement, restart counts, OOM events and worker concurrency. Include database, web, API and scheduler. Keep image builds, embeddings and UMAP off the VPS. |
+| Connections and waits | Sum replicas × processes × (pool size + overflow) for every client. Reserve database capacity for maintenance and recovery. Set pool, query, lock and idle transaction timeouts. Verify slow providers leave no checked-out connections. |
+| Storage and I/O | Bound logs, temporary files, queue growth and retries. Include both databases, indexes, WAL, backups, image layers, free inodes and recovery space. Measure disk latency and throughput. Stop early at the agreed reserve. Never free space by pruning shared resources. |
+| Network and proxy | Cap request sizes, concurrency, duration and bandwidth. Verify outbound restrictions and route isolation with [local proxy checks](SUBDOMAIN_DEPLOYMENT.md). Include billing and email failures when those features exist. |
+| Synthetic neighbor | Predeclare a request count, observation period and acceptable latency and error limits. Record baseline and comparison p95 latency, errors, availability, restarts and data fingerprints. A service can remain reachable while requests slow down. Fail on any unplanned data or configuration change, restart, resource breach or unacceptable degradation. |
 
-   ```bash
-   docker-compose up -d --build
-   ```
+Use [Docker resource controls](https://docs.docker.com/engine/containers/resource_constraints/) and [bounded logging](https://docs.docker.com/engine/logging/configure/). A Compose setting alone does not demonstrate enforcement. Keep local measurements separate from future host budgets. Unknown limits, missing monitoring or insufficient headroom block release.
 
-4. **Docker permission denied** (`/var/run/docker.sock`) — Add your user to the `docker` group (`sudo usermod -aG docker "$USER"`, then log out and back in), **or** run once per session: `sg docker -c 'docker-compose up -d --build'`.
-5. **After changing DB user/password/database name** — The Postgres data volume was created with the old credentials. Either align `.env` to the existing volume **or** reset the volume (⚠️ **deletes local DB data**):
+## Future release checklist
 
-   ```bash
-   docker-compose down -v
-   docker-compose up -d
-   ```
+Each external step requires separate owner authorization for its scope. No part of this checklist grants that permission.
 
-6. **Smoke test** — `curl http://127.0.0.1:8000/health` → `{"ok":true,...}` and open `http://localhost:3000`.
+- [ ] **Confirm ownership.** Verify the exact Gospel Lens project and service labels, working directory, image digests, dedicated network, database instance and owner, volume identity and mount, loopback ports, vhost and restart policies against the running installation. Preserve the existing project and volume. Stop on any shared, ambiguous or unexpected resource or real reader, payment or retention-sensitive data. Never invent a path or project name.
+- [ ] **Approve capacity and stop conditions.** Using existing authorized monitoring, establish actual headroom and numerical abort thresholds for the shared host and neighboring apps. Include peak usage during backup, restore and rollback. Confirm an operator can stop just the Gospel Lens work immediately. Do not probe neighbors or change shared infrastructure to make room.
+- [ ] **Rehearse recovery.** Take an encrypted, access-controlled, consistent backup of Gospel Lens alone. Verify integrity and restore into a separate isolated environment with jobs and external access disabled. Record restore duration and validation results. Never copy a live PostgreSQL data directory. Keep the original database and volume intact.
+- [ ] **Verify artifacts.** Build from an approved clean revision off-host. Pin and audit supported dependencies and base images, verify digests and exclude secrets from build contexts. Retain the previous images and protected configuration for rollback. Review the exact effective Compose and proxy changes. No working-tree sync, server builds, host cleanup, daemon restart, global nginx reload, firewall changes or blanket Compose operations.
+- [ ] **Verify the fresh candidate.** A separate logical database is an option only on a confirmed dedicated Gospel Lens PostgreSQL instance with sufficient resources and isolated permissions. Require approved input snapshots, complete canonical coverage, all 114 Thomas fingerprints, real embeddings, validated map, retrieval and bilingual review. Exclude old readings and sessions. Reject test artifacts. Keep the original database untouched.
+- [ ] **Verify effective settings.** Check production mode, application name, same-origin browser build, provider title, models, dimensions, prompt version, feature switches and spending ceilings without revealing secrets. Values from the environment can override reviewed defaults. Require a separately approved, budgeted live bilingual evaluation before selecting models.
+- [ ] **Plan the switch and reversal.** Pause Gospel Lens reading writes, generation and delivery. Keep verified payment reconciliation independent if payments ever exist. Confirm no in-flight jobs. Coordinate compatible API, worker and web revisions on the same verified candidate. Check readiness, read-only requests, upstream routing and authorized monitoring before considering generation. Keep purchases, subscriptions and delivery independently disabled.
 
-7. **Bootstrap content** (first time) — See README: `ingest_pipeline`, optional UMAP rebuild for the map, then daily generation if needed.
-
-### B. On a VPS without `git pull` on the server
-
-From a machine that has SSH access and a copy of the repo:
-
-```bash
-chmod +x scripts/deploy-vps-rsync.sh
-export VPS_HOST=root@YOUR_SERVER_IP
-export VPS_PATH=/opt/gospellens
-export SSH_IDENTITY=~/.ssh/your_key   # optional
-./scripts/deploy-vps-rsync.sh
-```
-
-That **rsync**s the tree (excluding `.env` so secrets stay on the VPS) and runs **`docker compose up -d --build`** over SSH. Put a complete `.env` on the server first (`POSTGRES_*` aligned with `DATABASE_URL` as above). Then configure nginx/TLS using the sections below.
-
-### C. Two Compose projects → two Postgres volumes
-
-If you run the same app as **different project names** (e.g. `gospel-resonance` vs `gospellens`), Docker creates **separate** volumes (`gospel-resonance_pgdata` vs `gospellens_pgdata`). **Published dailies** live in `daily_entries` inside whichever volume the running stack uses. A new volume starts **empty**—past archive days appear “gone” until you migrate rows or keep one canonical stack + volume.
-
-### D. `docker-compose` v1 + new Docker Engine (`KeyError: 'ContainerConfig'`)
-
-Prefer the **Compose v2** plugin (`docker compose`, two words). If you must use v1 and hit this when **recreating** (often **`web`** after `npm run build`), force-remove that service’s container and bring it back:
-
-```bash
-docker-compose stop web && docker-compose rm -f web
-docker-compose up -d
-```
-
-Or full reset: `docker-compose down` then `docker-compose up -d --build`.
-
----
-
-## Verification checklist (local)
-
-1. **`.env`** — `OPENROUTER_API_KEY`, `POSTGRES_PASSWORD`, `DATABASE_URL` matching `POSTGRES_*`, `ADMIN_TOKEN`.
-2. **`docker compose up -d --build`** — four services: `db`, `api`, `worker`, `web`.
-3. **Bootstrap** (see README): `ingest_pipeline` → `umap_rebuild` → `generate_daily`.
-4. **Smoke test** — `GET http://localhost:8000/health`, open `http://localhost:3000`, try Ask.
-
-**Common issues**
-
-- **`NEXT_PUBLIC_API_URL`**: Next.js bakes this at **`docker compose build`** time. If you change it, run `docker compose build web --no-cache` (or full `up --build`).
-- **Empty API URL**: Leave `NEXT_PUBLIC_API_URL` unset or empty in `.env` only when the browser will call the API on the **same origin** (nginx routes `/api` to the API container). Otherwise set the full public API base (e.g. `https://api.example.com`).
-
----
-
-## Production pattern (recommended): one HTTPS host
-
-Browser → **nginx (443)** → static/SSR from **web:3000** for `/`, and **api:8000** for `/api/…`.
-
-### 1. Server
-
-- Docker + Compose
-- Repo at e.g. `/opt/gospel-resonance`
-- `.env` on the server (never commit)
-
-### 2. `CORS_ORIGINS`
-
-Set to your public site origin, e.g. `https://gospellens.resonancehub.app` (and `http://localhost:3000` only for dev).
-
-### 3. `NEXT_PUBLIC_API_URL` for same-origin
-
-For single-domain deployment:
-
-```env
-NEXT_PUBLIC_API_URL=
-```
-
-Build the web image **after** setting this (empty). The web app will use relative URLs like `/api/v1/ask`.
-
-If your tooling strips empty variables, use the **full site URL** as the API base instead (only works if the API is exposed at the same host under `/api` — nginx must forward `/api` to the API service):
-
-```env
-NEXT_PUBLIC_API_URL=https://gospellens.resonancehub.app
-```
-
-### 4. Nginx (illustrative)
-
-```nginx
-server {
-    listen 443 ssl;
-    server_name gospellens.resonancehub.app;
-
-    # TLS certificates (certbot paths) ...
-
-    location /api/ {
-        proxy_pass http://127.0.0.1:8000/api/;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-```
-
-Publish **ports 3000 and 8000 on localhost only** (Compose default `ports:`); nginx binds 80/443 on the host.
-
-### 5. Port conflicts
-
-If `8000` or `5432` is already used, change **only** the left side of `ports:` in `docker-compose.yml` (e.g. `8001:8000`) and point nginx `proxy_pass` to that host port.
-
-### 6. DNS + TLS
-
-- A record: subdomain → server IP.
-- `certbot --nginx -d gospellens.resonancehub.app`
-
-### 7. Automatic daily generation
-
-The **`worker`** service must be **running** (`docker compose ps`). It schedules `generate_daily_for_date` at **`DAILY_GENERATION_TIME_UTC`** (default `06:00` UTC). One-time bootstrap (ingest, UMAP, optional first daily) is still manual; after that, new days are produced on the schedule.
-
-### 8. Deploy / update flow
-
-**Without git on the server:** from your dev machine, run [`scripts/deploy-vps-rsync.sh`](../scripts/deploy-vps-rsync.sh) (rsync + remote `docker compose up -d --build`). See README.
-
-**With git on the server:**
-
-```bash
-cd /opt/gospel-resonance
-git pull
-docker compose up -d --build
-```
-
-Admin bootstrap is unchanged from the README (ingest / map / daily) and only runs when needed.
-
----
-
-## Alternative: API on a separate subdomain
-
-- Web: `https://app.example.com` → port 3000  
-- API: `https://api.example.com` → port 8000  
-
-Set `NEXT_PUBLIC_API_URL=https://api.example.com` and `CORS_ORIGINS=https://app.example.com`. Rebuild **web** after changing `NEXT_PUBLIC_API_URL`.
+**Abort and recovery.** On a failed check or neighbor degradation, stop the affected Gospel Lens work, keep reading writes closed and reverse only the verified Gospel Lens changes. Leave damaged readings unavailable even if previous images or configuration are restored. If new writes have occurred, preserve them and reconcile before any reversal. Never restore over newer payment or reader data. Record the failure and require fresh approval before continuing.

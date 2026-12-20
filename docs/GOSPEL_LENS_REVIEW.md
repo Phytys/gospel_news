@@ -35,9 +35,9 @@ That is where the larger question of meaning belongs. A reader can try something
 
 ## Source integrity
 
-**Check the installed Thomas corpus before release.** I could not reach the old source URL from this workspace. With the current [publisher’s page for Mark M. Mattison’s public-domain edition](https://www.luminescence-llc.net/gospels/thomas), the previous parser produced 57 records and could associate the wrong body with a heading. The replacement reads the boundaries of all 114 sayings, excludes the colophon and notes, and fails on missing or duplicate numbers. This finding concerns the parser against the current page. Your deployed database may have been imported from different HTML.
+**Verify the new corpus offline. Any live check requires separate authorization.** I could not reach the old source URL from this workspace. With the current [publisher’s page for Mark M. Mattison’s public-domain edition](https://www.luminescence-llc.net/gospels/thomas), the previous parser produced 57 records and could associate the wrong body with a heading. The replacement reads the boundaries of all 114 sayings, excludes the colophon and notes, and fails on missing or duplicate numbers. This finding concerns the parser against the current page. Your deployed database may have been imported from different HTML.
 
-The subsequent production report describes 57 odd-numbered rows. See the [historical Thomas investigation](THOMAS_REPAIR.md) for the cause. Follow the [v2 implementation prompt](CURSOR_PROMPT.md) to verify a fresh local build. Leave the existing database untouched.
+The subsequent production report describes 57 odd-numbered rows. See the [historical Thomas investigation](THOMAS_REPAIR.md) for the cause. Follow the [v2.1 implementation prompt](CURSOR_PROMPT.md) to verify a fresh local build. Leave the existing database untouched.
 
 **Swedish editions.** The app matches published [World English Bible](https://ebible.org/eng-web/) references to [Svenska 1917](https://www.biblegateway.com/versions/Svenska-1917-SV1917/). The [GetBible distribution](https://api.getbible.net/v2/translations.json) identifies the source as Projekt Runeberg, release 3.7, and its licence as public domain. The local index can be reproduced with `python scripts/build_swedish_gospels.py`. The app uses published English for Thomas and Swedish commentary about it. I did not verify a reusable Swedish Thomas edition. A reviewed Swedish edition keyed by saying number would close that gap.
 
@@ -51,7 +51,7 @@ These are reference checks. They do not establish that the translations agree wo
 
 ## How to compare models
 
-The original [Grok 4.1 Fast](https://openrouter.ai/x-ai/grok-4.1-fast) has no available provider on OpenRouter at review time. The reported live model is Grok 4.3. Use it as the evaluation baseline. The proposed configuration uses GPT-5.6 Terra for personal reflections and archive translations. GPT-5.6 Sol handles new Daily readings, where one generation serves all readers. A bilingual response costs more output tokens than a single-language response, but switching languages reuses it. See [the upgrade instructions](../README.md#upgrading-an-existing-installation) for the two model settings and the single-model option.
+The original [Grok 4.1 Fast](https://openrouter.ai/x-ai/grok-4.1-fast) has no available provider on OpenRouter at review time. The reported live model is Grok 4.3. Use it as the evaluation baseline. The proposed configuration uses GPT-5.6 Terra for personal reflections and archive translations. GPT-5.6 Sol handles new Daily readings, where one generation serves all readers. A bilingual response costs more output tokens than a single-language response, but switching languages reuses it. See [the candidate settings](../README.md#upgrading-an-existing-installation) for the two model settings and the single-model option.
 
 | OpenRouter candidate | Input / 1M tokens | Output / 1M tokens | Example request* |
 |---|---:|---:|---:|
@@ -77,7 +77,7 @@ Score each answer from 0 to 2 on textual accuracy, specificity, respect for the 
 
 ## What to improve next
 
-1. **Verify the live corpus and sample real outputs.** Do this before judging the new model. A mislabeled or incomplete source can undermine even a beautiful reflection.
+1. **Verify the corrected sources with local fixtures first.** Reserve any live evaluation for a separately authorized, budgeted review before judging the new model. A mislabeled or incomplete source can undermine even a beautiful reflection.
 2. **Offer surrounding verses.** Let readers expand a five-verse excerpt to see the rest of the scene. When a passage crosses a story boundary, such as Luke 10:36–40, consider editorial passage boundaries for retrieval.
 3. **Test the design with readers.** Ask people to start with a single word, switch languages midway, return to a previous day and find the practical suggestion. Watch where they hesitate. Keep the watercolor framing the writing area, the long readings on plain paper and the source labels close to their text.
 4. **Consider a private follow-up.** Let someone carry one question into tomorrow. Start with an explicit, device-only save option and a clear way to erase it.
