@@ -35,14 +35,28 @@ def amount(value):
     return number
 
 
-def verify_cap(info, reserved_cents, max_cents):
-    """Reject missing, renewed, oversized and bypassable provider budgets."""
-    limit = amount(info["limit"]) * 100
-    available = amount(info["limit_remaining"]) * 100
-    require(0 < reserved_cents <= available <= limit <= max_cents
-            and info.get("limit_reset", "missing") is None and info.get("include_byok_in_limit") is True
-            and info.get("is_management_key") is False and info.get("is_provisioning_key") is False,
-            "Use a non-privileged, non-resetting key within the approved cap with BYOK counted")
+def verify_cap(info, reserved_cents, max_cents, *, full_run=False):
+    """Check current headroom. A periodic key reset never adds calls to a full run."""
+    require(isinstance(info, dict) and 0 < reserved_cents <= max_cents, "Invalid budget check")
+    require(info.get("is_management_key") is False and info.get("is_provisioning_key") is False,
+            "Use a dedicated inference key without management access")
+    limit = amount(info.get("limit")) * 100
+    available = amount(info.get("limit_remaining")) * 100
+    require(0 < limit <= max_cents and available <= limit,
+            f"Use a key with a credit limit at or below ${max_cents / 100:.2f}")
+    require(reserved_cents <= available,
+            f"Insufficient remaining credit for the planned requests (${reserved_cents / 100:.2f} needed)")
+    reset = info.get("limit_reset", "missing")
+    byok = info.get("include_byok_in_limit")
+    if full_run:
+        # The toggle controls which charges count towards the OpenRouter key.
+        # It does not activate a BYOK route. Stop on any reported BYOK billing.
+        require(reset in (None, "daily", "weekly", "monthly") and type(byok) is bool,
+                "Unrecognized key accounting settings")
+        if not byok:
+            require(amount(info.get("byok_usage", 0)) == 0, "Use a dedicated key without BYOK usage")
+    else:
+        require(reset is None and byok is True, "Individual stages require a non-resetting key with BYOK counted")
 
 
 def evaluation_key(prompt=False):
@@ -84,6 +98,8 @@ class Run:
             data = response.json()
             require(isinstance(data, dict) and "error" not in data, "Provider rejected request")
             usage = data["usage"]
+            require(isinstance(usage, dict) and "cost" in usage,
+                    "Provider cost unavailable. Check usage before any further request")
             cost = amount(usage["cost"])
             self.cost += cost
             event["cost_usd"] = str(cost)
@@ -115,7 +131,8 @@ class Run:
 
 
 @contextmanager
-def paid_run(directory, calls, per_call_cents, *, authorized, max_cents, key=None, pending_cents=0):
+def paid_run(directory, calls, per_call_cents, *, authorized, max_cents, key=None, pending_cents=0,
+             full_run=False):
     require(type(pending_cents) is int and pending_cents >= 0, "Invalid future reservations")
     reserve = calls * per_call_cents + pending_cents
     require(authorized is True and type(max_cents) is int and 0 < reserve <= max_cents,
@@ -126,7 +143,7 @@ def paid_run(directory, calls, per_call_cents, *, authorized, max_cents, key=Non
                       timeout=10, trust_env=False) as client:
         response = client.get(API + "/key")
         response.raise_for_status()
-        verify_cap(response.json()["data"], reserve, max_cents)
+        verify_cap(response.json()["data"], reserve, max_cents, full_run=full_run)
         with (directory / "usage.jsonl").open("x", encoding="utf-8") as log:
             run = Run(client, log, calls, per_call_cents)
             yield run

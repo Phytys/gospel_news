@@ -18,7 +18,7 @@ import numpy as np
 
 from app.candidate import imported_vectors, input_hash, source_records
 from app.embeddings import MAX_BATCH_SIZE, embedding_request, parse_embeddings, validate_vector
-from app.ingest_pipeline import WEB_SHA256, THOMAS_SHA256
+from app.ingest_pipeline import WEB_SHA256, THOMAS_ARTICLE_SHA256
 from app.openrouter_client import notes_request, parse_notes
 from app.prompts_contracts import AskLLMOutput, DailyLLMOutput
 from app.prompts_messages import ASK_SYSTEM, DAILY_SYSTEM
@@ -75,7 +75,7 @@ def write(path, data):
 
 def identity(queries):
     return {"model": MODEL, "dimensions": DIMS, "version": VERSION,
-            "web_sha256": WEB_SHA256, "thomas_sha256": THOMAS_SHA256,
+            "web_sha256": WEB_SHA256, "thomas_article_sha256": THOMAS_ARTICLE_SHA256,
             "cases_sha256": CASES_SHA256,
             "query_inputs_sha256": hashlib.sha256(json.dumps(queries).encode()).hexdigest()}
 
@@ -242,7 +242,8 @@ def run_stage(stage, folder, args, rows, cases, queries, requests, calls, *, key
             tasks = prepare_review(rows, vectors, query_vectors, stage == "baseline")
         count, cents = (calls, 2) if stage == "embed" else (len(tasks), 60)
         with paid_run(folder, count, cents, authorized=args.authorize_paid_evaluation,
-                      max_cents=args.max_cents, key=key, pending_cents=pending) as run:
+                      max_cents=args.max_cents, key=key, pending_cents=pending,
+                      full_run=args.stage == "full") as run:
             if stage == "embed":
                 result = embed(run, folder, rows, queries, requests)
             else:
@@ -276,9 +277,10 @@ def execute(args):
     reserved = sum(costs.values()) if full else costs[args.stage]
     if reserved:
         require(args.authorize_paid_evaluation is True and type(args.max_cents) is int
-                and reserved <= args.max_cents and (not full or args.max_cents <= 1100),
-                "Explicit paid approval and sufficient budget required. Full run ceiling is 1100 cents")
+                and reserved <= args.max_cents <= 2000,
+                "Explicit paid approval and sufficient budget required. Maximum evaluation budget is 2000 cents")
     if full:
+        require(calls <= 61 and len(REVIEWS) == 8 and reserved <= 1082, "Full comparison exceeds the fixed plan")
         require(not args.bundle and not args.manifest_sha256, "A full run starts with a fresh export")
     elif args.stage != "embed":
         require(args.bundle and args.manifest_sha256, "Reviewed export required")

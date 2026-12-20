@@ -28,6 +28,8 @@ SOURCE_THOMAS = "Mark M. Mattison (Gospel of Thomas, noncanonical source text)"
 # Snapshot identities are fixed in the reviewed code, never supplied by a caller.
 WEB_SHA256 = "dfae528874483d02110abf8e3e78a1a9ae395870ba529f461bbdd9bb74374414"
 THOMAS_SHA256 = "e779861de9f3fdb64263616ed5b3de3c3dd16114f6cb2712e5ab1c58bb85afd7"
+# Exact publisher HTML from the first saying through the colophon, excluding site furniture.
+THOMAS_ARTICLE_SHA256 = "bb1fe2c45c8bb87a7f4235487bfdd3f6db93551a39fa02025c4bf86f8d7f2558"
 # Independent parser output checks. WEB covers ordered labels, ranges, kinds and bodies.
 WEB_ROWS_SHA256 = "c9aa342f56948066416b91d824f979260e3a25ab7f16cf4ab03c7653dbf6c489"
 # SHA-256 of the 114 current_sha hex values in docs/Thomas-preflight.sql, joined by LF.
@@ -146,7 +148,7 @@ def chunk_passages(book: str, verses: List[Verse], chunk_size: int = 5) -> List[
     return chunks
 
 
-def read_snapshot(path: str | Path, expected_sha256: str) -> bytes:
+def read_snapshot(path: str | Path, expected_sha256: str, *alternatives: str) -> bytes:
     """Bound input size and check the same bytes we parse, before unzipping or decoding."""
     source = Path(path)
     if not source.is_file():
@@ -154,7 +156,7 @@ def read_snapshot(path: str | Path, expected_sha256: str) -> bytes:
     with source.open("rb") as stream:
         limit = 8 * 1024 * 1024
         data = stream.read(limit + 1)
-    if len(data) > limit or hashlib.sha256(data).hexdigest() != expected_sha256:
+    if len(data) > limit or hashlib.sha256(data).hexdigest() not in (expected_sha256, *alternatives):
         raise ValueError("Source snapshot does not match the reviewed SHA-256")
     return data
 
@@ -194,8 +196,22 @@ def load_web_gospels(path: str | Path) -> list[SourceRow]:
     return rows
 
 
+def pinned_thomas_article(data: bytes) -> bytes:
+    """Keep only the exact reviewed HTML. Never parse new site scripts or markup."""
+    first = b"<strong>Saying 1:"
+    last = b"The Gospel<br>According to Thomas</p>"
+    if data.count(first) != 1 or data.count(last) != 1:
+        raise ValueError("Missing or ambiguous Thomas article boundaries")
+    start = data.rfind(b"<p ", 0, data.index(first))
+    article = data[start:data.index(last) + len(last)]
+    if start < 0 or hashlib.sha256(article).hexdigest() != THOMAS_ARTICLE_SHA256:
+        raise ValueError("Thomas article differs from the reviewed SHA-256")
+    return article
+
+
 def load_thomas_sayings(path: str | Path) -> list[SourceRow]:
-    return verified_thomas_source(read_snapshot(path, THOMAS_SHA256))
+    data = read_snapshot(path, THOMAS_SHA256, THOMAS_ARTICLE_SHA256)
+    return verified_thomas_source(pinned_thomas_article(data))
 
 
 def load_sources(web_path: str | Path, thomas_path: str | Path) -> list[SourceRow]:

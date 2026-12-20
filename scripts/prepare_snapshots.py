@@ -15,7 +15,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "apps/api"))
 
-from app.ingest_pipeline import THOMAS_SHA256, THOMAS_URL, WEB_SHA256, WEB_USFM_ZIP_URL  # noqa: E402
+from app.ingest_pipeline import (  # noqa: E402
+    THOMAS_SHA256, THOMAS_URL, WEB_SHA256, WEB_USFM_ZIP_URL, pinned_thomas_article,
+)
 
 MAX_BYTES = 8 * 1024 * 1024
 
@@ -54,8 +56,12 @@ def prepare(output: Path) -> None:
             if response.status != 200 or response.geturl() != url:
                 raise ValueError(f"Unexpected publisher response for {filename}")
             data = response.read(MAX_BYTES + 1)
-        if len(data) > MAX_BYTES or hashlib.sha256(data).hexdigest() != expected:
-            raise ValueError(f"{filename} differs from the pinned SHA-256. Review the edition before use.")
+        if len(data) > MAX_BYTES:
+            raise ValueError(f"{filename} exceeds the snapshot size limit")
+        if hashlib.sha256(data).hexdigest() != expected:
+            if filename != "mattison.html":
+                raise ValueError(f"{filename} differs from the pinned SHA-256. Review the edition before use.")
+            data = pinned_thomas_article(data)
         snapshots[filename] = data
 
     # No directory or file is created until both inputs pass. Never replace a target.
@@ -77,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, HTTPException, RuntimeError) as error:
         print(f"Snapshot preparation failed: {error}", file=sys.stderr)
         return 1
-    print("Both snapshots match the pinned hashes. No extraction or database work performed.")
+    print("Both snapshots match the pinned hashes. No database work performed.")
     return 0
 
 

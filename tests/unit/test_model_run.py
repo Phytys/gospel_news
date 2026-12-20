@@ -24,6 +24,20 @@ CAP = {"limit": 5, "limit_remaining": 5, "limit_reset": None, "include_byok_in_l
 
 
 class SpendingGuards(unittest.TestCase):
+    def test_full_comparison_accepts_weekly_key_and_still_checks_budget_and_role(self):
+        key = dict(CAP, limit=20, limit_remaining=20, limit_reset="weekly",
+                   include_byok_in_limit=False, byok_usage=0)
+        verify_cap(key, 1082, 2000, full_run=True)
+        verify_cap(dict(key, limit_remaining=10.82), 1082, 2000, full_run=True)
+        for field, value in (("limit", 20.01), ("limit_remaining", 10.81), ("limit", None),
+                             ("is_management_key", True), ("is_provisioning_key", True),
+                             ("limit_reset", "unknown"), ("include_byok_in_limit", None),
+                             ("byok_usage", 1)):
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify_cap({**key, field: value}, 1082, 2000, full_run=True)
+        with self.assertRaises(ValueError):
+            verify_cap(key, 1082, 1100, full_run=True)
+
     def test_explicit_capped_nonrenewing_key(self):
         verify_cap(CAP, 480, 500)
         for key, value in [("limit", 6), ("limit", -1), ("limit", True), ("limit", None),
@@ -258,7 +272,7 @@ class ModelWorkflow(unittest.TestCase):
     def test_full_rejects_excess_cap_or_short_reservation_before_key_read(self):
         self.args.authorize_paid_evaluation = True
         with patch.object(v, "evaluation_key") as key:
-            for cents in (1101, 963, -1, None):
+            for cents in (2001, 963, -1, None):
                 self.args.max_cents = cents
                 with self.assertRaises(ValueError):
                     self.stage("full")

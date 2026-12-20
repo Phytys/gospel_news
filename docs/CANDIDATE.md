@@ -9,9 +9,12 @@ Use the [local checks](../README.md#checks) and the [pinned source loader](../ap
 | Local file | Source | SHA-256 |
 |---|---|---|
 | `web.zip` | [World English Bible USFM](https://ebible.org/Scriptures/eng-web_usfm.zip) | `dfae528874483d02110abf8e3e78a1a9ae395870ba529f461bbdd9bb74374414` |
-| `mattison.html` | [Mattison edition of Thomas](https://www.luminescence-llc.net/gospels/thomas) | `e779861de9f3fdb64263616ed5b3de3c3dd16114f6cb2712e5ab1c58bb85afd7` |
+| `mattison.html` (original page) | [Mattison edition of Thomas](https://www.luminescence-llc.net/gospels/thomas) | `e779861de9f3fdb64263616ed5b3de3c3dd16114f6cb2712e5ab1c58bb85afd7` |
+| `mattison.html` (exact article) | Same edition, from the first saying through the colophon | `bb1fe2c45c8bb87a7f4235487bfdd3f6db93551a39fa02025c4bf86f8d7f2558` |
 
-If permission to access public sources is available, the optional separate command `python scripts/prepare_snapshots.py --download --output /absolute/path/to/new-folder` requests only these two URLs. It requires a new directory outside Git and verifies both digests before writing either file. Prefer saved, verified copies. If a publisher changes the files, obtain a separately reviewed edition. Never weaken the checksum checks to make the import pass.
+The publisher serves different page layouts. When the original page digest differs, the downloader saves only the exact 65,212-byte article if its independent digest matches. The loader accepts either pinned file, verifies the article bytes and checks each of the 114 titles and bodies. Both forms yield identical records and source IDs. The evaluation plan identifies the article. The historical corpus revision still identifies the original edition.
+
+If permission to access public sources is available, the optional separate command `python scripts/prepare_snapshots.py --download --output /absolute/path/to/new-folder` requests only these two URLs. It requires a new directory outside Git and verifies both digests before writing either file. Prefer saved, verified copies. If the article or the WEB archive changes, obtain a separately reviewed edition. Never weaken the checksum checks to make the import pass.
 
 ## Offline rehearsal
 

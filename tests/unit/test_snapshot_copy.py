@@ -23,6 +23,16 @@ class Response(io.BytesIO):
 
 
 class SnapshotCopy(unittest.TestCase):
+    def test_only_exact_article_survives_page_changes(self):
+        article = b"<p class='start'><strong>Saying 1: Title</strong>Text</p><p>The Gospel<br>According to Thomas</p>"
+        page = b"<script>new wrapper</script>" + article + b"<footer>today</footer>"
+        with patch("app.ingest_pipeline.THOMAS_ARTICLE_SHA256", hashlib.sha256(article).hexdigest()):
+            self.assertEqual(snapshots.pinned_thomas_article(page), article)
+            for bad in (page.replace(b"Text", b"Edit"), page.replace(b"1:", b"2:"), page + article,
+                        page.replace(b"According", b"Unknown"), article[1:]):
+                with self.assertRaises(ValueError):
+                    snapshots.pinned_thomas_article(bad)
+
     def test_explicit_download_rejects_redirects_drift_and_unsafe_paths(self):
         web = "https://ebible.org/Scriptures/eng-web_usfm.zip"
         thomas = "https://www.luminescence-llc.net/gospels/thomas"

@@ -13,7 +13,7 @@
   "dimensions": 1536,
   "version": "v1",
   "web_sha256": "dfae528874483d02110abf8e3e78a1a9ae395870ba529f461bbdd9bb74374414",
-  "thomas_sha256": "e779861de9f3fdb64263616ed5b3de3c3dd16114f6cb2712e5ab1c58bb85afd7",
+  "thomas_article_sha256": "bb1fe2c45c8bb87a7f4235487bfdd3f6db93551a39fa02025c4bf86f8d7f2558",
   "cases_sha256": "886bc48ca94c73ffd5d4561f83ab6a83ac38981d8f508c817cf21f9c5c79d96d",
   "query_inputs_sha256": "d1f8568ae94f4cd27c7597026897531a3806fcbb63d6c938bed7b21fde8f32a0",
   "embed": {

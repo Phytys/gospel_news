@@ -142,7 +142,7 @@ def replay_e5(snapshots: Path, model_dir: Path) -> dict:
     import onnxruntime as ort
     import tokenizers
     from app.candidate import source_records
-    from app.ingest_pipeline import THOMAS_SHA256, WEB_SHA256
+    from app.ingest_pipeline import WEB_SHA256
 
     ort.disable_telemetry_events()
     rows = source_records(snapshots / "web.zip", snapshots / "mattison.html")
@@ -165,7 +165,9 @@ def replay_e5(snapshots: Path, model_dir: Path) -> dict:
         "versions": {"numpy": np.__version__, "onnxruntime": ort.__version__, "tokenizers": tokenizers.__version__},
         "sources": len(rows), "by_kind": dict(Counter(r["chunk_type"] for r in rows)), "queries": len(queries),
         "sha256": {
-            **E5_FILES, "web.zip": WEB_SHA256, "mattison.html": THOMAS_SHA256,
+            **E5_FILES, "web.zip": WEB_SHA256, "mattison.html": hashlib.sha256(
+                (snapshots / "mattison.html").read_bytes()
+            ).hexdigest(),
             "retrieval_cases.json": CASES_SHA256,
             "corpus_f32le": hashlib.sha256(vectors.astype("<f4").tobytes()).hexdigest(),
             "queries_f32le": hashlib.sha256(queries.astype("<f4").tobytes()).hexdigest(),

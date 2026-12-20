@@ -1,6 +1,6 @@
-# Cursor task v2.4 — Gospel Lens release verification
+# Cursor task v2.5 — Gospel Lens release verification
 
-**Task selection.** If the owner explicitly requests one full, $11-capped OpenRouter comparison including Grok, follow the [separate evaluation instructions](CURSOR_EVALUATION.md) for that task. The offline development prompt below does not authorize spending. Do not combine a paid evaluation with development, server access or deployment.
+**Task selection.** If the owner explicitly requests one full OpenRouter comparison including Grok with a $20 maximum, follow the [separate evaluation instructions](CURSOR_EVALUATION.md) for that task. The offline development prompt below does not authorize spending. Do not combine a paid evaluation with development, server access or deployment.
 
 **Feature freeze.** Work only on verification and release blockers. Keep payments, subscriptions and new reader features separate and disabled. Preserve the existing volume and archive. Do not prepare a production database or start a switch while the model, isolation and real recovery checks remain open.
 

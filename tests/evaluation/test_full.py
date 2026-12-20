@@ -30,7 +30,7 @@ class SimulatedEvaluation(unittest.TestCase):
             if request.method == "GET":
                 self.assertEqual(request.url.path, "/api/v1/key")
                 return httpx.Response(200, json=dict(data=dict(
-                    limit=11, limit_remaining=11, limit_reset=None, include_byok_in_limit=True,
+                    limit=20, limit_remaining=20, limit_reset="weekly", include_byok_in_limit=False, byok_usage=0,
                     is_management_key=False, is_provisioning_key=False)))
             body = json.loads(request.content)
             model = body["model"]
@@ -59,12 +59,13 @@ class SimulatedEvaluation(unittest.TestCase):
               patch("httpx.HTTPTransport.handle_request", side_effect=AssertionError("External HTTP"))):
             output = Path(work) / "mock"
             result = v.execute(Namespace(stage="full", snapshots=snapshots, output=output,
-                                         max_cents=1100, authorize_paid_evaluation=True,
+                                         max_cents=2000, authorize_paid_evaluation=True,
                                          bundle=None, manifest_sha256=None))
             self.assertEqual(sent, [dummy]*61 + [v.REFLECT]*6 + [v.DAILY]*2 + [v.BASELINE]*8)
             self.assertEqual(result["stages"]["analyze"]["points"], 4684)
             self.assertEqual(result["stages"]["analyze"]["thomas_points"], 114)
             self.assertEqual(len(json.loads((output / "blind-cards.json").read_bytes())), 16)
             self.assertEqual(result["calls"], 77)
+            self.assertEqual(result["max_cents"], 2000)
             self.assertEqual(result["reserved_cents"], 1082)
             self.assertFalse(result["release_authorized"])
