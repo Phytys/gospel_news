@@ -1,0 +1,26 @@
+# Gospel Lens preflight in one Cursor session
+
+Use this task on the owner's WSL workstation when the owner requests all three checks below. One request can cover the whole session. This page grants no access by itself. The [local development prompt](CURSOR_PROMPT.md) is a different task.
+
+**Leave PR #1 open. No merge, push, deployment, paid calls, changes on the VPS or requests to other apps.** No builds, installs, load tests, restarts or configuration changes on the host. Use existing access with verified host identity. Keep secrets, SSH details, monitoring, dumps and private records outside chat, Git, logs and sync folders. Continue independent checks if one is blocked.
+
+## 1. Check the four images on WSL
+
+- Use a fresh checkout of the requested PR revision. Leave the existing checkout, volumes and embedding export alone. Follow the [four image IDs and commands](CONTAINERS.md#wsl-candidate-checks). Compare the Docker inputs to `4ed7a34`. Use the local socket only. Never substitute other images or start the stack.
+- Run the strict synthetic restore drill and the offline scan separately. Record effective limits, neighbor results and scanner database age. Compare exact package versions and affected files to the [advisory review](CONTAINERS.md#outstanding-advisories). Treat scan exit 2 as unresolved. Do not waive findings. Keep the matching pin and both new reports together locally. Do not overwrite evidence with a partial run.
+
+## 2. Inspect the VPS read-only
+
+- Match the running Gospel Lens project, service labels, images, networks, database, mount and volume to the operator's records. Check only the necessary fields. Never print environment values or dump a full host configuration. Confirm the [exact nginx host and upstreams](SUBDOMAIN_DEPLOYMENT.md#routing-contract), trusted proxies, IPv4/IPv6 listeners and port ownership. Flag any public database bind, wildcard route, conflict or missing isolation. Check effective cgroups, egress controls and storage quotas. Flag old model or prompt overrides by name only. Leave settings unchanged.
+- From existing monitoring, record peak and available CPU, RAM, PIDs, disk space, inodes and I/O. Include WAL, logs, retained images and overlap. A candidate alone requests 2 CPUs, 1,536 MiB and 192 PIDs. Check aggregate latency, errors, availability and restarts for Echo, SpendZEC and other neighbors. Never probe them.
+- Assess the smaller backup load separately. Before starting it, set numerical stop thresholds from existing operating limits and baseline, confirm spare resources at both ends and ensure monitoring and immediate cancellation are available. Cancel the dump on degradation or a threshold breach. Skip it if the safety margin is unknown.
+- Use the [offline comparator](HEADROOM.md) only with real matching baseline, activity and recovery observations. Missing candidate observations stay unverified. Never start a candidate to obtain them. A safe backup window alone cannot establish release capacity.
+
+## 3. Back up Gospel Lens once and rehearse recovery off-host
+
+1. Confirm a dedicated Gospel Lens database and unambiguous ownership. Check PostgreSQL and extension versions, roles, permissions and aggregate data scope. Stop this step on shared resources, unexpected private data or uncertain retention. Verify the owner's private encrypted destination and decryption access using harmless test data first.
+2. Stream one consistent, single-database [pg_dump](https://www.postgresql.org/docs/16/app-pgdump.html) custom archive over verified SSH directly into authenticated encryption on WSL. Use a short lock wait, bounded runtime, one stream, `umask 077`, `pipefail` and a fresh destination. Use a short-lived read-only exported snapshot for matching aggregate checks and the dump. Check every exit code and hash the completed ciphertext. No remote staging, cluster dump, live volume copy or plaintext dump. Never replace an existing backup or count a partial one as valid.
+3. Verify the hash, decrypt in a pipe and [restore](https://www.postgresql.org/docs/16/app-pgrestore.html) with exit-on-error into a fresh isolated database on encrypted storage off-host. Disable networking, jobs and providers. Match the source versions, extensions (including vector and pgcrypto), owners and grants using isolated roles. Never pass live data to the synthetic harness. Compare snapshot-consistent counts, archive dates and references, vectors, map, constraints and access. Record elapsed time. The old 57-saying corpus should reproduce faithfully if present. The separate corrected candidate should have 114.
+4. Rehearse [rollback](DEPLOYMENT.md#future-release-checklist) only in isolation. Record how to stop Gospel Lens writes, preserve later changes and return to the exact previous images, configuration, project and original database. Keep incorrect readings unavailable. Use only verified compatible local tools with access to the restored data. Check that the isolated restore can serve as the fallback. Identify any untested steps. Leave the live database and original volume untouched.
+
+Return one short private report with **PASS**, **FAIL** or **UNVERIFIED** for each check, supporting measurements and the smallest outstanding action. Keep the encrypted backup under owner control. End with **HOLD**. This session never switches traffic.

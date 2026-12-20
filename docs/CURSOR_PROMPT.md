@@ -1,5 +1,7 @@
 # Cursor task v2.5 — Gospel Lens release verification
 
+**For the three final checks**, use the separate [one-session preflight](CURSOR_PREFLIGHT.md) when requested by the owner. This development prompt stays local.
+
 **Model evaluation complete.** Preserve the [bilingual defaults](CURSOR_EVALUATION.md). The 16 writing requests have run. Do not repeat them or enable paid services.
 
 **Next local check.** Follow the [WSL candidate checks](CONTAINERS.md#wsl-candidate-checks) on the workstation with the four reported images. Run the strict drill with the corrected Docker 29 check. Preserve all original volumes and the private real-embedding export. Report local results separately from unresolved VPS, proxy and live backup checks.

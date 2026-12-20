@@ -1,6 +1,6 @@
 # Gospel Lens release safeguards
 
-**Release on hold.** The [Cursor task](CURSOR_PROMPT.md) permits local implementation and testing only. No merge, VPS access, live backup, deployment or payment activation is authorized. The [security review](SECURITY_REVIEW.md) describes the current code. This page defines acceptance criteria for future work.
+**Release on hold.** The [development task](CURSOR_PROMPT.md) is local only. The [one-session preflight](CURSOR_PREFLIGHT.md) covers workstation checks, read-only host inspection and a single encrypted backup with off-host recovery when explicitly requested. Neither task permits a merge, deployment or payment activation. The [security review](SECURITY_REVIEW.md) describes the current code. This page defines acceptance criteria for future work.
 
 The legacy working-tree transfer script is disabled. See the [container contract](CONTAINERS.md) and [offline rehearsal](CANDIDATE.md). Changing the Compose project can select an empty volume. Rebuilding the current code alone would leave the installed Thomas data damaged.
 
@@ -25,7 +25,7 @@ Use [Docker resource controls](https://docs.docker.com/engine/containers/resourc
 
 ## Future release checklist
 
-Each external step requires separate owner authorization for its scope. No part of this checklist grants that permission.
+The owner can request the inspection and backup together. Permission to prepare for release never includes the switch. No part of this checklist grants access.
 
 - [ ] **Confirm ownership.** Verify the exact Gospel Lens project and service labels, working directory, image digests, dedicated network, database instance and owner, volume identity and mount, loopback ports, vhost and restart policies against the running installation. Preserve the existing project and volume. Stop on any shared, ambiguous or unexpected resource or real reader, payment or retention-sensitive data. Never invent a path or project name.
 - [ ] **Approve capacity and stop conditions.** Using [existing authorized monitoring and the offline comparator](HEADROOM.md), establish actual headroom and numerical abort thresholds for the shared host and neighboring apps. Include peak usage during backup, restore and rollback. Confirm an operator can stop just the Gospel Lens work immediately. Do not probe neighbors or change shared infrastructure to make room.
