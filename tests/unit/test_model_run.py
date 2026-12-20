@@ -19,7 +19,8 @@ from test_review_reflections import answer
 Client = httpx.Client  # Capture the unpatched constructor before injecting a mock transport.
 
 
-CAP = {"limit": 5, "limit_remaining": 5, "limit_reset": None, "include_byok_in_limit": True}
+CAP = {"limit": 5, "limit_remaining": 5, "limit_reset": None, "include_byok_in_limit": True,
+       "is_management_key": False, "is_provisioning_key": False}
 
 
 class SpendingGuards(unittest.TestCase):
@@ -28,7 +29,8 @@ class SpendingGuards(unittest.TestCase):
         for key, value in [("limit", 6), ("limit", -1), ("limit", True), ("limit", None),
                            ("limit_remaining", 4), ("limit_remaining", 5.01),
                            ("limit_remaining", float("inf")), ("limit_remaining", float("nan")),
-                           ("limit_reset", "monthly"), ("include_byok_in_limit", False)]:
+                           ("limit_reset", "monthly"), ("include_byok_in_limit", False),
+                           ("is_management_key", True), ("is_provisioning_key", True)]:
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 verify_cap({**CAP, key: value}, 480, 500)
 
@@ -44,7 +46,8 @@ class SpendingGuards(unittest.TestCase):
 
     def test_usage_mismatch_and_transport_failure_consume_call_without_logging_body(self):
         metered = dict(cost=0.01, prompt_tokens=1, total_tokens=1)
-        for bad in [{"model": "other", "usage": metered}, {"usage": {}}, {"usage": {"cost": .03}},
+        for bad in [{"model": v.MODEL, "usage": dict(metered, is_byok=True)},
+                    {"model": "other", "usage": metered}, {"usage": {}}, {"usage": {"cost": .03}},
                     {"error": "secret echo"}, {"usage": {"cost": True}}]:
             with httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json=bad))) as client:
                 log = io.StringIO()
@@ -200,3 +203,82 @@ class ModelWorkflow(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.stage("baseline")
         self.assertEqual(len(self.received), 18)
+
+    def full(self):
+        self.args.max_cents = 1100
+        self.args.authorize_paid_evaluation = True
+        self.cap = dict(CAP, limit=11, limit_remaining=11)
+        return self.stage("full")
+
+    def test_single_hidden_prompt_and_blind_output(self):
+        self.args.prompt_key = True
+        dummy_key = "private-evaluation-key-test"
+        with (patch.dict(os.environ, GOSPEL_EVAL_KEY=""),
+              patch("sys.stdin.isatty", return_value=True),
+              patch("sys.stderr.isatty", return_value=True),
+              patch("getpass.getpass", return_value=dummy_key) as prompt,
+              patch.object(v, "build_map", return_value=np.arange(56).reshape(28, 2))):
+            report = self.full()
+        prompt.assert_called_once()
+        self.assertEqual(self.client.call_count, 3)
+        self.assertEqual(report["calls"], 18)
+        self.assertEqual(report["reserved_cents"], 964)  # two tiny embedding batches plus sixteen generations
+        self.assertEqual(report["reported_cost_usd"], "0.018")
+        totals = report["stages"]["review"]["by_model"]
+        self.assertEqual(totals[v.REFLECT]["calls"], 6)
+        self.assertEqual(totals[v.DAILY]["cost_usd"], "0.002")
+        self.assertEqual(report["stages"]["baseline"]["by_model"][v.BASELINE]["total_tokens"], 192)
+        self.assertFalse(report["release_authorized"])
+        self.assertEqual(json.loads((self.args.output / "summary.json").read_bytes()), report)
+        cards = json.loads((self.args.output / "blind-cards.json").read_bytes())
+        self.assertEqual(len(cards), 16)
+        self.assertEqual(len({card["token"] for card in cards}), 16)
+        for name, lang, text in v.REVIEWS:
+            self.assertEqual([card["scenario"] for card in cards if card["case"] == name], [text, text])
+        for path in self.args.output.rglob("*"):
+            if path.is_file():
+                self.assertNotIn(dummy_key.encode(), path.read_bytes())
+        self.assertNotIn(dummy_key, json.dumps(report))
+        for model in (v.BASELINE, v.REFLECT, v.DAILY):
+            self.assertNotIn(model, json.dumps(cards))
+
+        with self.assertRaises(FileExistsError):
+            self.full()
+        self.assertEqual(len(self.received), 18)
+
+    def test_insecure_terminal_never_falls_back_to_echo(self):
+        self.args.prompt_key = True
+        with (patch.dict(os.environ, GOSPEL_EVAL_KEY=""),
+              patch("sys.stdin.isatty", return_value=False),
+              patch("getpass.getpass") as prompt, self.assertRaises(ValueError)):
+            self.full()
+        prompt.assert_not_called()
+        self.client.assert_not_called()
+
+    def test_full_rejects_excess_cap_or_short_reservation_before_key_read(self):
+        self.args.authorize_paid_evaluation = True
+        with patch.object(v, "evaluation_key") as key:
+            for cents in (1101, 963, -1, None):
+                self.args.max_cents = cents
+                with self.assertRaises(ValueError):
+                    self.stage("full")
+            key.assert_not_called()
+        self.client.assert_not_called()
+
+    def test_first_preflight_requires_budget_for_both_competitors(self):
+        self.args.authorize_paid_evaluation = True
+        self.args.max_cents = 1100
+        self.cap = dict(CAP, limit=11, limit_remaining=9.63)
+        with self.assertRaises(ValueError):
+            self.stage("full")
+        self.assertEqual(self.received, [])
+
+    def test_second_preflight_stops_before_generation_if_headroom_changes(self):
+        def changed(*args):
+            self.cap["limit_remaining"] = 9.59
+            return np.arange(56).reshape(28, 2)
+        with patch.object(v, "build_map", side_effect=changed), self.assertRaises(ValueError):
+            self.full()
+        self.assertEqual([b["model"] for b in self.received], [v.MODEL]*2)
+        self.assertFalse((self.args.output / "summary.json").exists())
+        self.assertFalse((self.args.output / "baseline").exists())

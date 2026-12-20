@@ -24,7 +24,7 @@ from app.prompts_contracts import AskLLMOutput, DailyLLMOutput
 from app.prompts_messages import ASK_SYSTEM, DAILY_SYSTEM
 from app.services.umap_rebuild import build_map
 from app.settings import settings
-from scripts.eval_provider import EvaluationBlocked, paid_run, require
+from scripts.eval_provider import EvaluationBlocked, evaluation_key, paid_run, require
 from scripts.eval_retrieval import CASES_SHA256, evaluate, load_cases, query_texts, rank_candidates
 from scripts.review_reflections import make_payload, review_card
 
@@ -203,6 +203,59 @@ def review(run, folder, tasks):
                 flagged=sum(bool(card["automated_flags"]) for card in cards))
 
 
+def combine_reviews(folder, stages):
+    """Match frozen inputs, then mix both sets for readers without revealing the models."""
+    scenarios = {case: text for case, _, text in REVIEWS}
+    comparisons, cards, tokens = {}, [], set()
+    for stage in ("review", "baseline"):
+        path = folder / stage
+        report = stages[stage]
+        raw, mapping = (path / "cards.json").read_bytes(), (path / "private-key.json").read_bytes()
+        require(hashlib.sha256(raw).hexdigest() == report["cards_sha256"]
+                and hashlib.sha256(mapping).hexdigest() == report["key_sha256"], "Review artifacts changed")
+        mapping = json.loads(mapping)
+        seen = set()
+        for card in json.loads(raw):
+            token, case = card["token"], card["case"]
+            ref = mapping[token]
+            require(token not in tokens and case in scenarios and case not in seen and case == ref["case"],
+                    "Ambiguous review card")
+            comparison = ref["comparison_sha256"]
+            require(comparisons.setdefault(case, comparison) == comparison, "Unequal review prompts")
+            tokens.add(token)
+            seen.add(case)
+            cards.append(dict(**card, scenario=scenarios[case]))
+        require(seen == scenarios.keys(), "Incomplete comparison")
+    secrets.SystemRandom().shuffle(cards)
+    write(folder / "blind-cards.json", cards)
+    return digest(folder / "blind-cards.json")
+
+
+def run_stage(stage, folder, args, rows, cases, queries, requests, calls, *, key, pending):
+    if stage != "embed":
+        vectors, query_vectors = read_bundle(args.bundle, args.manifest_sha256, rows, queries, calls)
+    folder.mkdir(mode=0o700, exist_ok=False)
+    if stage == "analyze":
+        result = analyze(folder, rows, vectors, cases, query_vectors)
+    else:
+        if stage != "embed":
+            tasks = prepare_review(rows, vectors, query_vectors, stage == "baseline")
+        count, cents = (calls, 2) if stage == "embed" else (len(tasks), 60)
+        with paid_run(folder, count, cents, authorized=args.authorize_paid_evaluation,
+                      max_cents=args.max_cents, key=key, pending_cents=pending) as run:
+            if stage == "embed":
+                result = embed(run, folder, rows, queries, requests)
+            else:
+                result = review(run, folder, tasks)
+            result.update(cost_usd=str(run.cost), calls=count, by_model=run.by_model,
+                          usage_sha256=digest(folder / "usage.jsonl"))
+    if stage != "embed":
+        result["input_manifest_sha256"] = args.manifest_sha256
+    result.update(stage=stage, release_authorized=False)
+    write(folder / "manifest.json", result)
+    return dict(**result, manifest_sha256=digest(folder / "manifest.json"))
+
+
 def execute(args):
     require(not (settings.provider_enabled or settings.daily_enabled or settings.database_url
                  or settings.openrouter_api_key or settings.maintenance)
@@ -217,44 +270,64 @@ def execute(args):
     calls = len(requests) + len(list(batches(queries)))
     if args.stage == "plan":
         return plan(rows, queries, calls)
-    if args.stage != "analyze":
-        require(args.authorize_paid_evaluation and args.max_cents,
-                "This stage requires separate spending approval and a budget")
-    folder = args.output
-    require(folder and folder.is_absolute() and not folder.resolve().is_relative_to(ROOT),
-            "Use a new private folder outside the repository")
-    if args.stage != "embed":
+
+    costs = {"embed": 2*calls, "analyze": 0, "review": 60*len(REVIEWS), "baseline": 60*len(REVIEWS)}
+    full = args.stage == "full"
+    reserved = sum(costs.values()) if full else costs[args.stage]
+    if reserved:
+        require(args.authorize_paid_evaluation is True and type(args.max_cents) is int
+                and reserved <= args.max_cents and (not full or args.max_cents <= 1100),
+                "Explicit paid approval and sufficient budget required. Full run ceiling is 1100 cents")
+    if full:
+        require(not args.bundle and not args.manifest_sha256, "A full run starts with a fresh export")
+    elif args.stage != "embed":
         require(args.bundle and args.manifest_sha256, "Reviewed export required")
-        vectors, query_vectors = read_bundle(args.bundle, args.manifest_sha256, rows, queries, calls)
+
+    require(args.output and args.output.is_absolute(), "Specify a new absolute output directory")
+    folder = args.output.resolve()
+    require(not args.output.is_symlink() and all(
+        p != ROOT and p.name != ".git" and not (p / ".git").is_file() and not (p / ".git/HEAD").exists()
+        for p in folder.parents), "Use a private folder outside any Git checkout")
+    if folder.exists():
+        raise FileExistsError("Output directory exists")
+    key = evaluation_key(getattr(args, "prompt_key", False)) if reserved else None
+    if not full:
+        return run_stage(args.stage, folder, args, rows, cases, queries, requests, calls, key=key, pending=0)
+
+    # This run is for evaluation only. Publishing or building a database still
+    # requires separate review of the exported manifest and source provenance.
     folder.mkdir(mode=0o700, exist_ok=False)
-    if args.stage == "analyze":
-        result = analyze(folder, rows, vectors, cases, query_vectors)
-    else:
-        if args.stage != "embed":
-            tasks = prepare_review(rows, vectors, query_vectors, args.stage == "baseline")
-        count, cents = (calls, 2) if args.stage == "embed" else (len(tasks), 60)
-        with paid_run(folder, count, cents, authorized=args.authorize_paid_evaluation,
-                      max_cents=args.max_cents) as run:
-            if args.stage == "embed":
-                result = embed(run, folder, rows, queries, requests)
-            else:
-                result = review(run, folder, tasks)
-            result.update(cost_usd=str(run.cost), calls=count, usage_sha256=digest(folder / "usage.jsonl"))
-    if args.stage != "embed":
-        result["input_manifest_sha256"] = args.manifest_sha256
-    result.update(stage=args.stage, release_authorized=False)
-    write(folder / "manifest.json", result)
-    return dict(**result, manifest_sha256=digest(folder / "manifest.json"))
+    stages = {}
+    pending = reserved
+    current = argparse.Namespace(**vars(args))
+    for stage, charge in costs.items():
+        pending -= charge
+        print(f"Starting {stage}", file=sys.stderr, flush=True)
+        result = run_stage(stage, folder / stage, current, rows, cases, queries, requests, calls,
+                           key=key if charge else None, pending=pending)
+        stages[stage] = result
+        if stage == "embed":
+            current.bundle = folder / stage
+            current.manifest_sha256 = result["manifest_sha256"]
+    total = sum(Decimal(r.get("cost_usd", "0")) for r in stages.values())
+    require(total * 100 <= reserved, "Overall reservation exceeded")
+    report = dict(stage="full", status="needs_human_review", release_authorized=False,
+                  max_cents=args.max_cents, reserved_cents=reserved, reported_cost_usd=str(total),
+                  calls=sum(r.get("calls", 0) for r in stages.values()),
+                  blind_cards_sha256=combine_reviews(folder, stages), stages=stages)
+    write(folder / "summary.json", report)
+    return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--snapshots", type=Path, required=True)
-    parser.add_argument("--stage", choices=("plan", "embed", "analyze", "review", "baseline"), default="plan")
+    parser.add_argument("--stage", choices=("plan", "embed", "analyze", "review", "baseline", "full"), default="plan")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--bundle", type=Path)
     parser.add_argument("--manifest-sha256")
     parser.add_argument("--max-cents", type=int)
+    parser.add_argument("--prompt-key", action="store_true", help="Read a dedicated key from a private terminal")
     parser.add_argument("--authorize-paid-evaluation", action="store_true")
     args = parser.parse_args()
     try:

@@ -7,9 +7,12 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from decimal import Decimal
+import getpass
 import json
 import os
+import sys
 import time
+import warnings
 
 import httpx
 
@@ -37,8 +40,24 @@ def verify_cap(info, reserved_cents, max_cents):
     limit = amount(info["limit"]) * 100
     available = amount(info["limit_remaining"]) * 100
     require(0 < reserved_cents <= available <= limit <= max_cents
-            and info["limit_reset"] is None and info["include_byok_in_limit"] is True,
-            "An exclusive, non-resetting key within the approved cap is required")
+            and info.get("limit_reset", "missing") is None and info.get("include_byok_in_limit") is True
+            and info.get("is_management_key") is False and info.get("is_provisioning_key") is False,
+            "Use a non-privileged, non-resetting key within the approved cap with BYOK counted")
+
+
+def evaluation_key(prompt=False):
+    """Read only a dedicated evaluation credential. Refuse visible input fallbacks."""
+    require(not os.getenv("OPENROUTER_API_KEY"), "Remove the runtime provider key")
+    key = os.getenv("GOSPEL_EVAL_KEY", "")
+    if prompt:
+        require(not key and sys.stdin.isatty() and sys.stderr.isatty(),
+                "Use a private interactive terminal with GOSPEL_EVAL_KEY unset")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            key = getpass.getpass("Dedicated OpenRouter evaluation key (hidden): ")
+    require(len(key) >= 20 and key.isascii() and key.isprintable() and " " not in key,
+            "Dedicated evaluation key required")
+    return key
 
 
 class Run:
@@ -48,6 +67,7 @@ class Run:
         self.remaining = calls
         self.per_call_cents = per_call_cents
         self.cost = Decimal(0)
+        self.by_model = {}
 
     def send(self, body, validate):
         """Reserve a call first. An ambiguous response ends the run without retry."""
@@ -67,6 +87,7 @@ class Run:
             cost = amount(usage["cost"])
             self.cost += cost
             event["cost_usd"] = str(cost)
+            require(usage.get("is_byok", False) is False, "Unexpected BYOK billing route")
             require(cost * 100 <= self.per_call_cents, "Reservation exceeded")
             for key in ("prompt_tokens", "total_tokens") + (() if embed else ("completion_tokens",)):
                 require(type(usage[key]) is int and usage[key] >= 0, "Missing token count")
@@ -80,19 +101,27 @@ class Run:
             return result
         finally:
             event["elapsed_ms"] = round((time.monotonic() - started) * 1000)
+            if event["status"] == "validated":
+                totals = self.by_model.setdefault(body["model"], {
+                    "calls": 0, "prompt_tokens": 0, "completion_tokens": 0,
+                    "total_tokens": 0, "elapsed_ms": 0, "cost_usd": "0",
+                })
+                totals["calls"] += 1
+                totals["cost_usd"] = str(Decimal(totals["cost_usd"]) + cost)
+                for field in ("prompt_tokens", "completion_tokens", "total_tokens", "elapsed_ms"):
+                    totals[field] += event.get(field, 0)
             self.log.write(json.dumps(event) + "\n")
             self.log.flush()
 
 
 @contextmanager
-def paid_run(directory, calls, per_call_cents, *, authorized, max_cents):
-    reserve = calls * per_call_cents
+def paid_run(directory, calls, per_call_cents, *, authorized, max_cents, key=None, pending_cents=0):
+    require(type(pending_cents) is int and pending_cents >= 0, "Invalid future reservations")
+    reserve = calls * per_call_cents + pending_cents
     require(authorized is True and type(max_cents) is int and 0 < reserve <= max_cents,
             "Separate approval and a sufficient explicit budget are required")
-    require(not os.getenv("OPENROUTER_API_KEY"), "Remove the runtime provider key")
-    key = os.getenv("GOSPEL_EVAL_KEY", "")
-    require(len(key) >= 20 and key.isascii() and key.isprintable() and " " not in key,
-            "Dedicated evaluation key required")
+    if key is None:
+        key = evaluation_key()
     with httpx.Client(headers={"Authorization": f"Bearer {key}"}, follow_redirects=False,
                       timeout=10, trust_env=False) as client:
         response = client.get(API + "/key")

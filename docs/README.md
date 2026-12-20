@@ -6,6 +6,8 @@
 
 ## What to read first
 
+For a separately authorized [one-run Cursor evaluation](CURSOR_EVALUATION.md), use a dedicated OpenRouter test key on a trusted workstation. The app’s runtime keys and the shared VPS stay untouched.
+
 The [verification record](VERIFICATION.md) links to the executable checks, model inputs, candidate rankings, container advisory inventory and measured backup rehearsal. Production checks require separate authorization.
 
 | Area | Work on the PR branch | Outstanding work |
