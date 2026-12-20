@@ -18,7 +18,7 @@ async def list_map_points(session: AsyncSession, tradition: Optional[str] = None
     stmt = (
         select(MapPoint, SourceText)
         .join(SourceText, SourceText.id == MapPoint.source_text_id)
-        .where(MapPoint.projection_name == "umap_v1")
+        .where(MapPoint.projection_name == "umap_v1", SourceText.is_active.is_(True))
     )
     if tradition:
         stmt = stmt.where(SourceText.tradition == tradition)
@@ -43,7 +43,7 @@ async def list_map_points(session: AsyncSession, tradition: Optional[str] = None
 
 
 async def get_node(session: AsyncSession, node_id: uuid.UUID, language: Language = "en") -> Optional[Dict[str, Any]]:
-    res = await session.execute(select(SourceText).where(SourceText.id == node_id))
+    res = await session.execute(select(SourceText).where(SourceText.id == node_id, SourceText.is_active.is_(True)))
     st = res.scalars().first()
     if not st:
         return None
@@ -51,6 +51,8 @@ async def get_node(session: AsyncSession, node_id: uuid.UUID, language: Language
         select(MapPoint).where(MapPoint.source_text_id == node_id, MapPoint.projection_name == "umap_v1")
     )
     mp = mp_res.scalars().first()
+    if mp is None:
+        return None
     return {
         **reading(st, language),
         "chunk_type": st.chunk_type,
@@ -60,9 +62,7 @@ async def get_node(session: AsyncSession, node_id: uuid.UUID, language: Language
             "y": float(mp.y),
             "cluster_id": mp.cluster_id,
             "cluster_label": mp.cluster_label,
-        }
-        if mp
-        else None,
+        },
     }
 
 

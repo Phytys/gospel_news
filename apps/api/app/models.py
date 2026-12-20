@@ -7,6 +7,7 @@ from typing import Any, List, Optional
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -73,6 +74,7 @@ class TextEmbedding(Base):
     embedding_model: Mapped[str] = mapped_column(String(128), nullable=False)
     embedding_dim: Mapped[int] = mapped_column(Integer, nullable=False)
     embedding_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    input_sha256: Mapped[str] = mapped_column(String(64))
     embedding: Mapped[List[float]] = mapped_column(Vector, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=sql_text("now()"))
 
@@ -135,70 +137,6 @@ class DailySupplement(Base):
     generation_prompt_version: Mapped[str] = mapped_column(String(64))
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    email: Mapped[Optional[str]] = mapped_column(String(256), unique=True, nullable=True, index=True)
-    password_hash: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
-    auth_provider: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
-    timezone: Mapped[str] = mapped_column(String(64), default="UTC")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=sql_text("now()"))
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=sql_text("now()"), onupdate=sql_text("now()")
-    )
-
-
-class UserSessionAsk(Base):
-    __tablename__ = "user_sessions_ask"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
-    input_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    input_embedding_model: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
-    input_embedding_dim: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    input_embedding: Mapped[Optional[List[float]]] = mapped_column(Vector, nullable=True)
-    selected_canonical_ids: Mapped[Optional[List[Any]]] = mapped_column(JSONB, nullable=True)
-    selected_thomas_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
-    theme_labels: Mapped[Optional[List[Any]]] = mapped_column(JSONB, nullable=True)
-    interpretation_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    plain_reading_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    deeper_reading_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    why_matched_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    tension_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    reflection_questions: Mapped[Optional[List[Any]]] = mapped_column(JSONB, nullable=True)
-    relations: Mapped[Optional[List[Any]]] = mapped_column(JSONB, nullable=True)
-    is_saved: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
-    store_prompt_text: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=sql_text("now()"))
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=sql_text("now()"), onupdate=sql_text("now()")
-    )
-
-
-class UserNote(Base):
-    __tablename__ = "user_notes"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
-    session_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
-    daily_entry_id: Mapped[Optional[uuid.UUID]] = mapped_column(UUID(as_uuid=True), nullable=True)
-    note_text: Mapped[str] = mapped_column(Text, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=sql_text("now()"))
-
-
-class DailyThemeSignal(Base):
-    __tablename__ = "daily_theme_signals"
-    __table_args__ = (
-        UniqueConstraint("signal_date", "theme_label", "signal_source", name="uq_daily_theme_signal"),
-    )
-
-    signal_date: Mapped[date] = mapped_column(Date, primary_key=True)
-    theme_label: Mapped[str] = mapped_column(String(128), primary_key=True)
-    signal_source: Mapped[str] = mapped_column(String(32), primary_key=True)  # editorial | aggregate_user | fallback_rotation
-    weight: Mapped[float] = mapped_column(Numeric(12, 6), nullable=False, default=1.0)
-
-
 class DailyHistoryAntiRepeat(Base):
     """Tracks recent daily selections for anti-repetition (simplified: dates + ids)."""
 
@@ -209,3 +147,34 @@ class DailyHistoryAntiRepeat(Base):
     canonical_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     thomas_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=sql_text("now()"))
+
+
+class Corpus(Base):
+    """One verified, immutable source set per database."""
+    __tablename__ = "corpus"
+    __table_args__ = (CheckConstraint("id = 1"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    schema_version: Mapped[int] = mapped_column(Integer)
+    revision: Mapped[str] = mapped_column(String(64))
+    model: Mapped[str] = mapped_column(String(128))
+    dimensions: Mapped[int] = mapped_column(Integer)
+    version: Mapped[str] = mapped_column(String(64))
+    source_count: Mapped[int] = mapped_column(Integer)
+    synthetic: Mapped[bool] = mapped_column(Boolean)
+    ready: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ProviderAttempt(Base):
+    """Bounded admission ledger. Contains no question, answer, passage or raw IP."""
+    __tablename__ = "provider_attempts"
+    __table_args__ = (CheckConstraint("calls > 0 AND cents > 0"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    started: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    finished: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    success: Mapped[bool] = mapped_column(Boolean, default=False)
+    calls: Mapped[int] = mapped_column(Integer)
+    cents: Mapped[int] = mapped_column(Integer)
+    client: Mapped[Optional[str]] = mapped_column(String(64))
+    daily_date: Mapped[Optional[date]] = mapped_column(Date)

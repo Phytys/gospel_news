@@ -1,0 +1,328 @@
+"""Rehearse a trusted, offline local test against disposable PostgreSQL fixtures.
+
+    python scripts/test_isolation.py -- python -m unittest discover -s tests/integration -v
+
+Requires asyncpg and the pinned image already on the local engine. The test
+process runs directly on the development machine. Keep it offline with
+provider doubles. No application services, host ports or existing DBs are used.
+--fixture-only allows correctness tests on rootless engines without delegated
+cgroups. It never certifies resource isolation, even when the tests pass.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+from contextlib import AsyncExitStack, ExitStack, contextmanager
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import secrets
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+import asyncpg
+
+ROOT = Path(__file__).resolve().parents[1]
+SOCKET = Path("/var/run/docker.sock")
+IMAGE = "pgvector/pgvector@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30"
+ROLES = ("gospel_builder", "gospel_api", "gospel_worker")
+LABEL = "app.gospellens.rehearsal"
+PERIOD = 0.1
+MIN_SAMPLES = 20
+MAX_SECONDS = 300
+P95_MS = 100
+MEMORY = 768 * 1024**2
+PIDS = 64
+DB_AND_WAL_MIB = 400
+MAX_CLIENTS = 15  # Includes the observer. Preserve three recovery connections.
+DOCKER_KEYS = ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_TLS", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH")
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def docker(*args, env=None):
+    clean = {k: v for k, v in os.environ.items() if k not in DOCKER_KEYS}
+    # Never echo docker inspect output or put credentials on the command line.
+    result = subprocess.run(
+        ["docker", f"--host=unix://{SOCKET}", *args], env={**clean, **(env or {})},
+        check=True, capture_output=True, text=True, timeout=40,
+    )
+    return result.stdout.strip()
+
+
+def preflight(fixture_only):
+    forbidden = (*DOCKER_KEYS, "COMPOSE_FILE", "COMPOSE_PROJECT_NAME", "DATABASE_URL",
+                 "API_DATABASE_URL", "WORKER_DATABASE_URL", "PGHOST", "PGSERVICE")
+    require(not any(os.environ.get(k) for k in forbidden), "Clear inherited Docker/DB settings")
+    require(not (ROOT / ".env").exists(), "Use a clean checkout without .env")
+    require(SOCKET.is_socket(), "Local Docker socket is unavailable")
+    info = json.loads(docker("info", "--format", "{{json .}}"))
+    if not fixture_only:
+        require(all(info.get(k) for k in ("MemoryLimit", "CPUCfsQuota", "PidsLimit"))
+                and info.get("CgroupVersion") == "2",
+                "Enforced cgroup v2 CPU, memory and PID limits unavailable. "
+                "Only --fixture-only correctness tests are possible here.")
+    docker("image", "inspect", IMAGE, "--format", "{{.Id}}")
+    print(f"Engine {info['ServerVersion']}, cgroup driver {info['CgroupDriver']}. "
+          f"Requested per DB: 1 CPU, {MEMORY >> 20} MiB, {PIDS} PIDs. "
+          f"Candidate budget: {DB_AND_WAL_MIB} MiB DB + WAL, {MAX_CLIENTS} connections. "
+          f"Neighbor budget: p95 <= {P95_MS}ms, 0 errors/restarts, "
+          f">= {MIN_SAMPLES} samples/phase every {PERIOD}s, {MAX_SECONDS}s test limit.", flush=True)
+    if fixture_only:
+        print("FIXTURES ONLY. Container resource isolation unverified. Release remains blocked.", flush=True)
+
+
+class Fixture:
+    def __init__(self, base: Path, run: str, kind: str):
+        self.db = f"gospel_{kind}_{run}"
+        self.socket = base / kind
+        self.password = secrets.token_hex(18)
+        self.id = None
+        self.run = run
+        self.core = min(os.sched_getaffinity(0))
+
+    def inspect(self):
+        data = json.loads(docker("inspect", "--type=container", self.id))[0]
+        require(data["Id"] == self.id and data["Config"]["Labels"].get(LABEL) == self.run,
+                "Container ownership changed")
+        return data
+
+    @contextmanager
+    def start(self):
+        # The parent directory is private. The container's unprivileged user
+        # must be able to create a Unix socket in this otherwise empty directory.
+        self.socket.mkdir()
+        self.socket.chmod(0o777)
+        self.id = docker(
+            "run", "--detach", "--rm", "--pull=never", "--name", self.db,
+            "--label", f"{LABEL}={self.run}", "--network=none", "--read-only",
+            "--user=postgres", "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
+            "--memory", str(MEMORY), "--cpus=1", "--pids-limit", str(PIDS),
+            "--ulimit=nofile=256:256", "--ulimit=core=0", "--ulimit=nproc=128:128",
+            "--log-driver=local", "--log-opt=max-size=1m", "--log-opt=max-file=2",
+            "--tmpfs=/var/lib/postgresql/data:rw,nosuid,nodev,noexec,size=512M,uid=999,gid=999,mode=0700",
+            "--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=8M",
+            "--mount", f"type=bind,source={self.socket},target=/var/run/postgresql",
+            "--env=POSTGRES_PASSWORD", f"--env=POSTGRES_DB={self.db}",
+            "--env=POSTGRES_INITDB_ARGS=--auth-local=scram-sha-256 --auth-host=scram-sha-256",
+            "--entrypoint=/usr/bin/prlimit", IMAGE, "--as=536870912:536870912", "--",
+            "taskset", "--cpu-list", str(self.core), "docker-entrypoint.sh", "postgres",
+            "-c", "listen_addresses=", "-c", "max_wal_size=128MB", "-c", "min_wal_size=32MB",
+            "-c", "max_connections=18", "-c", "shared_buffers=32MB", "-c", "work_mem=2MB",
+            "-c", "max_worker_processes=2", "-c", "max_parallel_workers=0",
+            "-c", "temp_file_limit=64MB", "-c", "log_min_error_statement=panic",
+            env={"POSTGRES_PASSWORD": self.password},
+        )
+        require(re.fullmatch(r"[a-f0-9]{64}", self.id), "Unexpected container ID")
+        try:
+            yield self
+        finally:
+            self.inspect()
+            docker("stop", "--time=5", self.id)
+            for _ in range(50):
+                if not docker("ps", "--all", "--quiet", "--filter", f"id={self.id}"):
+                    break
+                time.sleep(.1)
+            else:
+                raise RuntimeError("Disposable container cleanup failed")
+
+    def verify(self, fixture_only):
+        data = self.inspect()
+        cfg, host, state = data["Config"], data["HostConfig"], data["State"]
+        mounts = data["Mounts"]
+        require(state["Running"] and not state["OOMKilled"] and data["RestartCount"] == 0,
+                "Rehearsal database restarted or unavailable")
+        require(cfg["User"] == "postgres" and not host["Privileged"] and host["ReadonlyRootfs"]
+                and host["NetworkMode"] == "none" and not host["PortBindings"]
+                and host["CapDrop"] == ["ALL"] and "no-new-privileges:true" in host["SecurityOpt"]
+                and host["LogConfig"]["Config"].get("max-size") == "1m",
+                "Unsafe container settings")
+        require([(m["Source"], m["Destination"]) for m in mounts if m["Type"] != "tmpfs"]
+                == [(str(self.socket), "/var/run/postgresql")], "Unexpected mount")
+        # Process guards supplement but cannot replace per-container cgroups.
+        limits = docker("exec", self.id, "cat", "/proc/1/status", "/proc/1/limits")
+        require(re.search(rf"(?m)^Cpus_allowed_list:\s+{self.core}$", limits)
+                and re.search(r"Max address space\s+536870912\s+536870912", limits),
+                "Missing per-process safeguards")
+        if not fixture_only:
+            cpu, mem, pids = docker("exec", self.id, "cat", "/sys/fs/cgroup/cpu.max",
+                                   "/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/pids.max").splitlines()
+            quota, period = cpu.split()
+            require(quota != "max" and int(quota) <= int(period) and mem == str(MEMORY)
+                    and pids == str(PIDS), "Missing effective cgroup bounds")
+
+    async def connect(self, user="postgres", password=None):
+        return await asyncpg.connect(host=str(self.socket), database=self.db, user=user,
+                                     password=password or self.password, ssl=False,
+                                     timeout=2, command_timeout=2)
+
+    async def ready(self):
+        for _ in range(60):
+            try:
+                # The final postmaster takes over PID 1 after initdb stops its temporary server.
+                if docker("exec", self.id, "cat", "/proc/1/comm") == "postgres":
+                    return await self.connect()
+            except (OSError, asyncpg.CannotConnectNowError):
+                pass
+            await asyncio.sleep(.2)
+        raise RuntimeError("Database startup timed out")
+
+
+async def bootstrap(db, conn, others):
+    marker = "gospel-lens-local:" + db.run
+    await conn.execute(f"""
+        CREATE EXTENSION vector;
+        CREATE EXTENSION pgcrypto;
+        REVOKE ALL ON DATABASE postgres, template1, {db.db} FROM PUBLIC;
+        REVOKE ALL ON SCHEMA public FROM PUBLIC;
+        COMMENT ON DATABASE {db.db} IS '{marker}';
+    """)
+    env = {"CANDIDATE_DATABASE": db.db, "CANDIDATE_MARKER": marker}
+    keys = ("DATABASE_URL", "API_DATABASE_URL", "WORKER_DATABASE_URL")
+    passwords = {role: secrets.token_hex(18) for role in ROLES}
+    for key, (user, password) in zip(keys, passwords.items(), strict=True):
+        await conn.execute(f"CREATE ROLE {user} LOGIN PASSWORD '{password}'")
+        env[key] = f"postgresql+asyncpg://{user}:{password}@/{db.db}?host={db.socket}"
+    await conn.execute(f"""
+        ALTER DATABASE {db.db} OWNER TO gospel_builder;
+        ALTER SCHEMA public OWNER TO gospel_builder;
+        GRANT CONNECT ON DATABASE {db.db} TO gospel_api, gospel_worker;
+        GRANT USAGE ON SCHEMA public TO gospel_api, gospel_worker;
+    """)
+    for user, password in passwords.items():
+        client = await db.connect(user, password)
+        try:
+            privileges = await client.fetchrow("""
+                SELECT has_schema_privilege('public','CREATE') AS ddl,
+                       rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication AS elevated,
+                       EXISTS (SELECT FROM pg_database WHERE datname <> current_database()
+                               AND datallowconn AND has_database_privilege(datname, 'CONNECT')) AS other
+                FROM pg_roles WHERE rolname=current_user
+            """)
+            require(tuple(privileges) == (user == "gospel_builder", False, False),
+                    "Unexpected fixture permissions")
+        finally:
+            await client.close()
+        for other in others:
+            try:
+                leaked = await other.connect(user, password)
+            except asyncpg.InvalidPasswordError:
+                continue
+            await leaked.close()
+            raise RuntimeError("Candidate credentials accepted outside candidate")
+    return env
+
+
+async def observe(conn):
+    start = time.monotonic()
+    rows = await conn.fetch("SELECT label, body FROM sentinel ORDER BY label")
+    elapsed = (time.monotonic() - start) * 1000
+    return hashlib.sha256(repr([tuple(r) for r in rows]).encode()).hexdigest(), elapsed
+
+
+async def exercise(command, env, observers, candidate):
+    fingerprints = [(await observe(c))[0] for c in observers]
+    print("Legacy and neighbor fingerprints:", *fingerprints, flush=True)
+
+    async def measure(phase, process=None):
+        samples = []
+        peak_clients = peak_mib = 0
+        start = time.monotonic()
+        while len(samples) < MIN_SAMPLES or (process and process.poll() is None):
+            require(time.monotonic() - start < MAX_SECONDS, "Local rehearsal timed out")
+            for idx, conn in enumerate(observers):
+                digest, ms = await observe(conn)
+                require(fingerprints[idx] == digest, "Synthetic fixture changed")
+            if len(samples) % 5 == 0:
+                clients, data_bytes = await candidate.fetchrow("""
+                    SELECT (SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend'),
+                           pg_database_size(current_database()) + (SELECT sum(size) FROM pg_ls_waldir())
+                """)
+                peak_clients = max(peak_clients, clients)
+                peak_mib = max(peak_mib, math.ceil(data_bytes / 1024**2))
+                require(peak_clients <= MAX_CLIENTS and peak_mib <= DB_AND_WAL_MIB,
+                        "Candidate storage or connection budget exceeded")
+            samples.append(ms)  # neighbor is the last observer
+            p95 = sorted(samples)[math.ceil(len(samples) * .95) - 1]
+            require(p95 <= P95_MS, "Neighbor latency budget exceeded")
+            await asyncio.sleep(PERIOD)
+        print(f"{phase}: neighbor samples={len(samples)}, p95_ms={p95:.2f}, "
+              "errors=0, both fingerprints unchanged. "
+              f"Sampled candidate peaks: {peak_clients} clients, {peak_mib} MiB DB + WAL.", flush=True)
+
+    await measure("before")
+    child = subprocess.Popen(command, env=env, cwd=ROOT, start_new_session=True)
+    try:
+        await measure("during", child)
+    finally:
+        if child.poll() is None:
+            os.killpg(child.pid, signal.SIGTERM)
+            try:
+                child.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+                child.wait()
+    await measure("after")
+    return child.returncode
+
+
+async def run(args):
+    preflight(args.fixture_only)
+    with tempfile.TemporaryDirectory(prefix="gl-", dir=args.scratch) as root, ExitStack() as stack:
+        base = Path(root).resolve()
+        run_id = secrets.token_hex(8)
+        fixtures = [Fixture(base, run_id, kind) for kind in ("candidate", "legacy", "neighbor")]
+        for db in fixtures:
+            stack.enter_context(db.start())
+        async with AsyncExitStack() as clients:
+            connections = []
+            for db in fixtures:
+                conn = await db.ready()
+                clients.push_async_callback(conn.close)
+                db.verify(args.fixture_only)
+                connections.append(conn)
+                require(await conn.fetchval("SELECT current_database()") == db.db,
+                        "Wrong disposable target")
+            candidate, legacy, neighbor = connections
+            for conn, count in ((legacy, 57), (neighbor, 1)):
+                await conn.execute("CREATE TABLE sentinel(label int PRIMARY KEY, body text)")
+                await conn.execute("""
+                    INSERT INTO sentinel SELECT 2*i-1, 'Synthetic saying ' || (2*i)
+                    FROM generate_series(1, $1::int) i
+                """, count)
+                await conn.execute("SET default_transaction_read_only = on")
+            env = await bootstrap(fixtures[0], candidate, fixtures[1:])
+            env.update(PATH=os.environ["PATH"], HOME=str(base), PYTHONPATH=str(ROOT / "apps/api"),
+                       APP_ENV="test", PYTHONDONTWRITEBYTECODE="1", OMP_NUM_THREADS="1",
+                       OPENBLAS_NUM_THREADS="1", NUMBA_NUM_THREADS="1", NUMBA_CACHE_DIR=str(base / "jit"))
+            for key in ("TEST_WEB_PATH", "TEST_THOMAS_PATH"):
+                if key in os.environ:
+                    env[key] = str(Path(os.environ[key]).resolve(strict=True))
+            result = await exercise(args.command[1:], env, (legacy, neighbor), candidate)
+            for db in fixtures:
+                db.verify(args.fixture_only)
+            print("Fixture restarts=0, OOM kills=0. Cross-fixture authentication denied.", flush=True)
+            return result
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fixture-only", action="store_true")
+    parser.add_argument("--scratch", type=Path, help="Private temporary parent for Unix sockets")
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    if args.command[:1] != ["--"] or len(args.command) < 2:
+        parser.error("Provide -- followed by a trusted local test command")
+    try:
+        sys.exit(asyncio.run(run(args)))
+    except (RuntimeError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

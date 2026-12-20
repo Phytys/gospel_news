@@ -129,6 +129,9 @@ class PublishedTexts(unittest.TestCase):
 
 
 class Provider(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.enterContext(patch.object(settings, "provider_enabled", True))
+
     async def test_daily_model_override_only_applies_to_new_readings(self):
         payload = {"canonical": [{"id": "c1"}, {"id": "c2"}], "thomas": [{"id": "t1"}]}
         notes_today = dict(**notes(), daily_rationale_text="Today")

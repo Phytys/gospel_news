@@ -1,30 +1,37 @@
-"""Ingest WEB gospels + Thomas into source_texts; embeddings in text_embeddings."""
+"""Read and validate local Gospel Lens source snapshots. No database or provider access."""
 
 from __future__ import annotations
 
-import asyncio
+import hashlib
 import io
+import json
 import re
-import uuid
 import zipfile
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
-from urllib.request import Request, urlopen
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
-from bs4 import BeautifulSoup
-from sqlalchemy import delete, select
-
-from .db import AsyncSessionLocal, init_db_schema
-from .embeddings import embed_texts
-from .models import SourceText, TextEmbedding
-from .settings import settings
 from .text_sanitize import strip_stray_usfm_asterisks
+
+if TYPE_CHECKING:
+    from .models import SourceText
+
+SourceRow = tuple[str, str, str, dict[str, Any], str]
 
 WEB_USFM_ZIP_URL = "https://ebible.org/Scriptures/eng-web_usfm.zip"
 THOMAS_URL = "https://www.luminescence-llc.net/gospels/thomas"
 BOOK_MAP = {"MAT": "Matthew", "MRK": "Mark", "LUK": "Luke", "JHN": "John"}
 SOURCE_WEB = "World English Bible"
 SOURCE_THOMAS = "Mark M. Mattison (Gospel of Thomas, noncanonical source text)"
+
+
+# Snapshot identities are fixed in the reviewed code, never supplied by a caller.
+WEB_SHA256 = "dfae528874483d02110abf8e3e78a1a9ae395870ba529f461bbdd9bb74374414"
+THOMAS_SHA256 = "e779861de9f3fdb64263616ed5b3de3c3dd16114f6cb2712e5ab1c58bb85afd7"
+# Independent parser output checks. WEB covers ordered labels, ranges, kinds and bodies.
+WEB_ROWS_SHA256 = "c9aa342f56948066416b91d824f979260e3a25ab7f16cf4ab03c7653dbf6c489"
+# SHA-256 of the 114 current_sha hex values in docs/Thomas-preflight.sql, joined by LF.
+THOMAS_ROWS_SHA256 = "66a11c4d7d3eae502834c830f2dd25c84d476b6b270abc004810dd668101b7f8"
 
 
 @dataclass
@@ -139,59 +146,67 @@ def chunk_passages(book: str, verses: List[Verse], chunk_size: int = 5) -> List[
     return chunks
 
 
-def download_bytes(url: str) -> bytes:
-    with urlopen(Request(url, headers={"User-Agent": "GospelLens/1.0"}), timeout=45) as resp:
-        return resp.read()
+def read_snapshot(path: str | Path, expected_sha256: str) -> bytes:
+    """Bound input size and check the same bytes we parse, before unzipping or decoding."""
+    source = Path(path)
+    if not source.is_file():
+        raise ValueError("Expected a regular local source file")
+    with source.open("rb") as stream:
+        limit = 8 * 1024 * 1024
+        data = stream.read(limit + 1)
+    if len(data) > limit or hashlib.sha256(data).hexdigest() != expected_sha256:
+        raise ValueError("Source snapshot does not match the reviewed SHA-256")
+    return data
 
 
-def load_web_gospels() -> List[Tuple[str, str, str, Dict[str, Any], str]]:
-    data = download_bytes(WEB_USFM_ZIP_URL)
-    zf = zipfile.ZipFile(io.BytesIO(data))
-    name_list = zf.namelist()
-    candidates: Dict[str, str] = {}
-    for code in BOOK_MAP:
-        matches = [n for n in name_list if n.lower().endswith(".usfm") and code.lower() in n.lower()]
-        if matches:
-            candidates[code] = matches[0]
-    for code in BOOK_MAP:
-        if code in candidates:
-            continue
-        for n in name_list:
-            if not n.lower().endswith(".usfm"):
-                continue
-            txt = zf.read(n).decode("utf-8", errors="ignore")
-            if f"\\id {code}" in txt:
-                candidates[code] = n
-                break
+def load_web_gospels(path: str | Path) -> list[SourceRow]:
+    data = read_snapshot(path, WEB_SHA256)
+    rows: list[SourceRow] = []
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for code, book in BOOK_MAP.items():
+            names = [name for name in archive.namelist() if re.fullmatch(rf"\d+-{code}eng-web\.usfm", name)]
+            if len(names) != 1:
+                raise ValueError(f"Expected exactly one WEB file for {book}")
+            usfm = archive.read(names[0]).decode("utf-8-sig")
+            if not usfm.startswith(f"\\id {code} "):
+                raise ValueError(f"Unexpected WEB book identity for {book}")
+            verses = parse_usfm_book(usfm, code)
+            for verse in verses:
+                meta = {
+                    "chapter_start": verse.chapter,
+                    "verse_start": verse.verse_start,
+                    "chapter_end": verse.chapter,
+                    "verse_end": verse.verse_end,
+                    "book_code": code,
+                }
+                ref = f"{book} {verse.chapter}:{verse.verse_raw}"
+                rows.append((book, ref, verse.text, meta, "verse"))
+            for ref, text, meta in chunk_passages(book, verses):
+                rows.append((book, ref, text, {**meta, "book_code": code}, "passage"))
 
-    all_rows: List[Tuple[str, str, str, Dict[str, Any], str]] = []
-    for code, fname in candidates.items():
-        book = BOOK_MAP[code]
-        usfm = zf.read(fname).decode("utf-8", errors="ignore")
-        verses = parse_usfm_book(usfm, code)
-        for v in verses:
-            ref = f"{book} {v.chapter}:{v.verse_raw}"
-            meta = {
-                "chapter_start": v.chapter,
-                "verse_start": v.verse_start,
-                "chapter_end": v.chapter,
-                "verse_end": v.verse_end,
-                "book_code": code,
-            }
-            all_rows.append((book, ref, v.text, meta, "verse"))
-        for ref, txt, meta in chunk_passages(book, verses, chunk_size=5):
-            meta = {**meta, "book_code": code}
-            all_rows.append((book, ref, txt, meta, "passage"))
-    return all_rows
+    # Luke 17:36 is footnote-only in this edition. Never fill gaps with invented text.
+    counts = {kind: sum(row[4] == kind for row in rows) for kind in ("verse", "passage")}
+    if counts != {"verse": 3778, "passage": 792} or len({(r[1], r[4]) for r in rows}) != len(rows):
+        raise ValueError("Incomplete or duplicate WEB coverage")
+    manifest = json.dumps(rows, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    if hashlib.sha256(manifest.encode("utf-8")).hexdigest() != WEB_ROWS_SHA256:
+        raise ValueError("Parsed WEB references or content differ from the pinned edition")
+    return rows
 
 
-def load_thomas_sayings() -> List[Tuple[str, str, str, Dict[str, Any], str]]:
-    html = download_bytes(THOMAS_URL).decode("utf-8", errors="ignore")
-    return parse_thomas_sayings(html)
+def load_thomas_sayings(path: str | Path) -> list[SourceRow]:
+    return verified_thomas_source(read_snapshot(path, THOMAS_SHA256))
 
 
-def parse_thomas_sayings(html: str) -> List[Tuple[str, str, str, Dict[str, Any], str]]:
+def load_sources(web_path: str | Path, thomas_path: str | Path) -> list[SourceRow]:
+    """Accept only the two pinned publisher snapshots. Fixtures have no build path."""
+    return load_web_gospels(web_path) + load_thomas_sayings(thomas_path)
+
+
+def parse_thomas_sayings(html: str) -> list[SourceRow]:
     """Read from each numbered heading up to the next, excluding the colophon and notes."""
+    from bs4 import BeautifulSoup  # Offline dependency, absent in runtime images.
+
     text = BeautifulSoup(html, "html.parser").get_text("\n").replace("\r", "")
     colophon = re.search(r"(?m)^The Gospel\s+According to Thomas\s*$", text)
     if not colophon:
@@ -205,101 +220,56 @@ def parse_thomas_sayings(html: str) -> List[Tuple[str, str, str, Dict[str, Any],
     for number, heading in enumerate(headings, start=1):
         end = headings[number].start() if number < len(headings) else len(text)
         body = " ".join(text[heading.end():end].split())
-        if not body:
-            raise ValueError(f"Missing body of Thomas {number}")
+        if not body or not heading[2].strip():
+            raise ValueError(f"Missing title or body of Thomas {number}")
         meta = {"saying_number": number, "title": heading[2].strip(), "source_url": THOMAS_URL}
         rows.append(("Thomas", f"Thomas {number}", body, meta, "saying"))
     return rows
 
 
-def _sort_key(tradition: str, book: str, ref_label: str) -> str:
-    return f"{tradition}/{book}/{ref_label}"
+def _check_thomas_fingerprints(entries: list[tuple[str, str]]) -> None:
+    if len(entries) != 114:
+        raise ValueError("Expected 114 Thomas records")
+    hashes = []
+    for title, body in entries:
+        if not title or not body:
+            raise ValueError("Missing Thomas title or body")
+        normalized = " ".join(title.split()) + "\x1f" + " ".join(body.split())
+        hashes.append(hashlib.sha256(normalized.encode("utf-8")).hexdigest())
+    if hashlib.sha256("\n".join(hashes).encode("ascii")).hexdigest() != THOMAS_ROWS_SHA256:
+        raise ValueError("Thomas titles or bodies differ from the reviewed edition")
 
 
-async def run_ingest(*, clear_existing: bool = True) -> int:
-    await init_db_schema()
-    canonical_rows = load_web_gospels()
-    thomas_rows = load_thomas_sayings()
-    if {r[0] for r in canonical_rows} != set(BOOK_MAP.values()):
-        raise RuntimeError("Missing Gospel book. Check the WEB download before ingesting.")
+def verified_thomas_source(data: bytes) -> list[SourceRow]:
+    rows = parse_thomas_sayings(data.decode("utf-8"))
+    for n, (book, ref, _, meta, kind) in enumerate(rows, 1):
+        if (book, ref, meta["saying_number"], kind) != ("Thomas", f"Thomas {n}", n, "saying"):
+            raise ValueError(f"Incorrect heading or label for Thomas {n}")
+    _check_thomas_fingerprints([(meta["title"], body) for _, _, body, meta, _ in rows])
+    return rows
 
-    async with AsyncSessionLocal() as session:
-        if clear_existing:
-            await session.execute(delete(SourceText))
-            await session.commit()
 
-        to_add: List[SourceText] = []
-        for book, ref_label, text, meta, chunk_type in canonical_rows:
-            st = SourceText(
-                id=uuid.uuid4(),
-                tradition="canonical",
-                chunk_type=chunk_type,
-                book=book,
-                chapter_start=meta.get("chapter_start"),
-                verse_start=meta.get("verse_start"),
-                chapter_end=meta.get("chapter_end"),
-                verse_end=meta.get("verse_end"),
-                saying_number=None,
-                ref_label=ref_label,
-                title=None,
-                text=text,
-                theme_tags=[],
-                source_translation=SOURCE_WEB,
-                sort_key=_sort_key("canonical", book, ref_label),
-            )
-            to_add.append(st)
-        for book, ref_label, text, meta, chunk_type in thomas_rows:
-            st = SourceText(
-                id=uuid.uuid4(),
-                tradition="thomas",
-                chunk_type="saying",
-                book="Thomas",
-                saying_number=meta.get("saying_number"),
-                ref_label=ref_label,
-                title=meta.get("title"),
-                text=text,
-                theme_tags=[],
-                source_translation=SOURCE_THOMAS,
-                sort_key=_sort_key("thomas", "Thomas", ref_label),
-            )
-            to_add.append(st)
-
-        session.add_all(to_add)
-        await session.commit()
-
-        res = await session.execute(select(SourceText))
-        rows = list(res.scalars().all())
-        print(f"Inserted {len(rows)} source texts. Embedding…")
-
-        batch_size = 64
-        embed_model = settings.openrouter_embed_model
-        embed_dims = settings.openrouter_embed_dimensions
-        ev = settings.embedding_version
-
-        for i in range(0, len(rows), batch_size):
-            batch = rows[i : i + batch_size]
-            texts = [r.text for r in batch]
-            vectors = await embed_texts(texts)
-            for r, v in zip(batch, vectors):
-                session.add(
-                    TextEmbedding(
-                        source_text_id=r.id,
-                        embedding_model=embed_model,
-                        embedding_dim=embed_dims,
-                        embedding_version=ev,
-                        embedding=v,
-                    )
-                )
-            await session.commit()
-            print(f"Embedded {min(i + batch_size, len(rows))}/{len(rows)}")
-
-    return len(rows)
+def validate_thomas_rows(rows: list[SourceText]) -> None:
+    """Audit the complete Thomas subset, including any inactive records, without SQL."""
+    if len(rows) != 114 or {row.saying_number for row in rows} != set(range(1, 115)):
+        raise ValueError("Expected every Thomas number from 1 to 114 exactly once")
+    ordered = sorted(rows, key=lambda row: row.saying_number)
+    for n, row in enumerate(ordered, 1):
+        if (
+            row.is_active is not True or row.tradition != "thomas"
+            or row.book != "Thomas" or row.chunk_type != "saying"
+            or row.ref_label != f"Thomas {n}" or row.sort_key != f"thomas/Thomas/Thomas {n}"
+            or row.source_translation != SOURCE_THOMAS
+        ):
+            raise ValueError(f"Invalid Thomas metadata at {n}")
+    _check_thomas_fingerprints([(row.title, row.text) for row in ordered])
 
 
 async def main() -> None:
-    n = await run_ingest()
-    print(f"Done. {n} texts with embeddings.")
+    raise SystemExit("Legacy ingest is disabled. Use the verified fresh-corpus workflow.")
 
 
 if __name__ == "__main__":
+    import asyncio
+
     asyncio.run(main())

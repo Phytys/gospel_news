@@ -1,30 +1,33 @@
-"""Read-only comparison of the active Thomas corpus with the publisher's edition."""
+"""Offline Thomas source audit. The fresh-corpus verifier checks persisted rows separately."""
 
-import asyncio
+import argparse
+import sys
+from pathlib import Path
 
-from sqlalchemy import select
+from .ingest_pipeline import load_thomas_sayings, read_snapshot, verified_thomas_source
 
-from .db import AsyncSessionLocal
-from .ingest_pipeline import load_thomas_sayings
-from .models import SourceText
+FIXTURE_SHA256 = "cfcf445a2e53c5370f0110bcdbe92053b683bdf0f6f9d606dd43e06521fcd6aa"
 
 
-async def main() -> None:
-    expected = {meta["saying_number"]: body for _, _, body, meta, _ in load_thomas_sayings()}
-    async with AsyncSessionLocal() as session:
-        result = await session.execute(
-            select(SourceText.saying_number, SourceText.text)
-            .where(SourceText.tradition == "thomas", SourceText.is_active.is_(True))
-        )
-        rows = result.all()
-    missing = set(expected) - {n for n, _ in rows}
-    changed = [n for n, body in rows if expected.get(n) != " ".join(body.split())]
-    print(f"{len(rows)} active sayings, {len(expected)} in the published edition")
-    print("Missing numbers:", sorted(missing))
-    print("Different or unknown numbers:", changed)
-    if missing or changed or len(rows) != len(expected):
-        raise SystemExit("Check these sources before rebuilding. No data has been changed.")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--input", type=Path, help="Local copy of the pinned publisher HTML")
+    source.add_argument("--fixture", type=Path, help="Reconstructed layout for tests only")
+    args = parser.parse_args(argv)
+    try:
+        if args.fixture:
+            rows = verified_thomas_source(read_snapshot(args.fixture, FIXTURE_SHA256))
+            kind = "test fixture only"
+        else:
+            rows = load_thomas_sayings(args.input)
+            kind = "publisher snapshot"
+    except (OSError, ValueError) as error:
+        print(f"Thomas audit failed: {error}", file=sys.stderr)
+        return 1
+    print(f"Verified {len(rows)} Thomas sayings in the {kind}. No database inspected.")
+    return 0
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    raise SystemExit(main())
