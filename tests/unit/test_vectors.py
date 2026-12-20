@@ -123,6 +123,18 @@ class OfflineMap(unittest.TestCase):
         self.assertTrue(all(type(x) is float for point in result for x in point))
 
     @patch("app.services.umap_rebuild._project")
+    def test_compact_matrix_validated_before_projection_without_copy(self, project):
+        matrix = np.asarray(self.vectors, dtype=np.float32)
+        for bad in (matrix.ravel(), matrix.astype(bool), matrix.astype(float), matrix[:3],
+                    np.full_like(matrix, np.nan), np.full_like(matrix, np.inf), np.zeros_like(matrix)):
+            with self.assertRaises(ValueError):
+                build_map(bad)
+        project.assert_not_called()
+        project.return_value = matrix
+        self.assertEqual(build_map(matrix), [tuple(v) for v in self.vectors])
+        self.assertIs(project.call_args.args[0], matrix)
+
+    @patch("app.services.umap_rebuild._project")
     def test_invalid_input_never_reaches_umap(self, project):
         for rows in ([], self.vectors[:2], [None] * 10, [[1]] * 10001, [[1] * 4000] * 6000,
                      self.vectors + [[1]], self.vectors + [[0, 0]], self.vectors + [[True, 1]]):

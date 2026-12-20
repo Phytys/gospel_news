@@ -230,6 +230,46 @@ class ModelWorkflow(unittest.TestCase):
             with self.assertRaises(ValueError):
                 v.check_receipt(self.args.bundle, {**data, **wrong}, 2)
 
+    def test_interrupted_map_reuses_export_without_key_or_network(self):
+        self.export()
+        self.args.authorize_paid_evaluation = False
+        self.client.reset_mock()
+        with patch.object(v, "evaluation_key", side_effect=AssertionError("Unexpected key request")):
+            with patch.object(v, "build_map", side_effect=InterruptedError), self.assertRaises(InterruptedError):
+                self.stage("analyze")
+            partial = self.args.output / "retrieval.json"
+            original = partial.read_bytes()
+            self.assertFalse((self.args.output / "map.json").exists())
+            with self.assertRaises(FileExistsError):
+                self.stage("analyze")
+            self.args.output = self.base / "recovered-analysis"
+            with patch.object(v, "build_map", return_value=np.arange(56).reshape(28, 2)) as project:
+                report = v.execute(self.args)
+            self.assertEqual(project.call_args.args[0].dtype, np.float32)
+            self.assertEqual(report["points"], 28)
+            self.assertEqual(report["input_manifest_sha256"], self.args.manifest_sha256)
+            self.assertEqual(original, partial.read_bytes())
+            self.assertEqual(original, (self.args.output / "retrieval.json").read_bytes())
+        self.client.assert_not_called()
+
+    def test_compare_requires_new_approval_verified_export_and_total_headroom(self):
+        self.export()
+        self.args.max_cents = 2000
+        self.args.authorize_paid_evaluation = False
+        self.client.reset_mock()
+        with patch.object(v, "evaluation_key") as key, self.assertRaises(ValueError):
+            self.stage("compare")
+        key.assert_not_called()
+        self.args.authorize_paid_evaluation = True
+        with patch.object(self.args, "manifest_sha256", "0"*64), self.assertRaises(ValueError):
+            self.stage("compare")
+        self.client.assert_not_called()
+        self.args.output = self.base / "short"
+        self.cap = dict(CAP, limit=20, limit_remaining=9.59)
+        with self.assertRaises(ValueError):
+            v.execute(self.args)
+        self.assertEqual([body["model"] for body in self.received], [v.MODEL]*2)
+
     def test_simulated_export_map_and_blind_model_comparison(self):
         self.export()
         with patch.object(v, "build_map", return_value=np.arange(56).reshape(28, 2)):

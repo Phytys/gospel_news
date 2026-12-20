@@ -58,7 +58,7 @@ Verification is the default. Only `--build` permits installation in an empty sch
 
 - `--synthetic` requires `APP_ENV=test`. It uses 128-dimensional character n-gram vectors under the explicit fixture model. Production readiness rejects synthetic manifests.
 - A future non-synthetic run needs an independently approved offline JSONL export and its SHA-256 via `--vectors` and `--digest`. Use the UUIDs from `source_records`. Each record requires `id`, `input_sha256` for the UTF-8 body, `model`, `version` and a numeric `embedding` array matching configured dimensions. Missing, duplicate, mismatched and malformed results fail. Verify the origin and quality of the export independently. A caller-supplied digest alone cannot establish provenance.
-- The builder makes no provider calls. No production embedding export was generated or approved. See the [off-host evaluation stages](VERIFICATION.md#separately-authorized-model-work). A new schema, real vectors, restoration and cutover need their own operator review. See the [release checklist](DEPLOYMENT.md#future-release-checklist).
+- The builder makes no provider calls. The operator reported a private evaluation export. It has no production approval. See the [off-host evaluation stages](VERIFICATION.md#separately-authorized-model-work). A new schema, real vectors, restoration and cutover need their own operator review. See the [release checklist](DEPLOYMENT.md#future-release-checklist).
 
 ## Provider controls
 

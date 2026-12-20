@@ -1,21 +1,48 @@
-# Cursor task — one $20 maximum evaluation including Grok
+# Cursor task — recover the interrupted Gospel Lens evaluation
 
-Use only with owner approval for one comparison. This document grants no spending or release permission. From the clean PR #1 branch (`codex/gospel-lens-bilingual`) on a trusted Linux or WSL workstation with Python 3.12 and venv, run once in a private terminal.
+**Run offline analysis only. Stop before spending.** The operator reported that the `d1b77eb` run saved all 61 embedding responses and retrieval results. Both previous spending approvals have been used. Do not start `evaluate.sh --approve-20`, `full` or `embed` again. Keep the old results, the live site, the VPS and all databases untouched. No merge or deployment.
+
+## Recover the map offline
+
+Use a clean checkout of PR #1 on the original trusted workstation. Set `WORK` to the absolute private directory printed by the second run, normally `$HOME/gospel-eval.XXXXXXXX`. Use the original snapshots and locked virtual environment. If the run used an external `SNAPSHOTS` directory, set that path again. No downloads or key are needed.
+
+Check the origin of `results/embed/manifest.json` against the original run and its private usage log. Expect 4,684 sources, 38 query vectors and 61 validated responses from `openai/text-embedding-3-large` at 1,536 dimensions. The provider can report `text-embedding-3-large`. Record the reviewed manifest digest from `sha256sum "$WORK/results/embed/manifest.json"` outside the bundle as `APPROVED_HASH`. Keep that value fixed. If the export is missing, incomplete or untrusted, stop and report what is missing.
+
+Run from the repository root in a clean shell without app settings or a database URL. Allow the local UMAP compilation to finish. Keep the terminal open and capture the process exit code.
 
 ```bash
-bash scripts/evaluate.sh --approve-20
+(
+  set -eu
+  umask 077
+  unset GOSPEL_EVAL_KEY OPENROUTER_API_KEY API_OPENROUTER_API_KEY WORKER_OPENROUTER_API_KEY PYTHONHOME
+  export PYTHONPATH=apps/api PYTHONNOUSERSITE=1 PYTHONFAULTHANDLER=1
+  export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1
+  : "${WORK:?Set the original work directory}" "${APPROVED_HASH:?Set the reviewed manifest digest}"
+  "$WORK/venv/bin/python" -u -m scripts.verify_models --stage analyze \
+    --snapshots "${SNAPSHOTS:-$WORK/snapshots}" --bundle "$WORK/results/embed" \
+    --manifest-sha256 "$APPROVED_HASH" --output "$WORK/recovered-analysis"
+  cmp "$WORK/results/analyze/retrieval.json" "$WORK/recovered-analysis/retrieval.json"
+)
 ```
 
-**Use the temporary $20 inference key as configured.** A weekly reset and “Include BYOK in limit” off are supported. Enter the key at the hidden prompt or let the workstation’s secret manager inject `GOSPEL_EVAL_KEY` for this process. Use a workspace with no external provider keys configured. Keep the key out of chat, files, shell arguments and logs. Leave the live key, VPS, database and app settings untouched. No Docker or deployment is involved.
+Report whether retrieval matched, the English and Swedish scores for each group, and the map counts (expected 4,684 points including all 114 Thomas sayings). Inspect the nearest passages for the everyday situations. If the process stops, preserve the last progress line and exit code. The original log alone cannot establish the cause. The old `results/analyze/retrieval.json` can still be scored even if UMAP fails. Never overwrite an earlier folder or upload raw files.
 
-The [script](../scripts/evaluate.sh) creates a private work directory, installs locked dependencies, downloads and verifies [both editions](CANDIDATE.md#inputs), runs billing tests and checks the exact plan before inference. If verified files are already available, set `SNAPSHOTS` to that directory. Omitting `--approve-20` only prepares and checks the plan.
+**Stop here.** Return the findings without running the comparison.
 
-**The fixed plan reserves $10.82.** It covers 4,684 texts, 38 queries, an offline map, six Terra reflections, two Sol dailies and eight matched Grok 4.3 comparisons. A reset never adds requests to the 77 planned. The [key check](https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key) verifies available credit before each paid stage. The BYOK switch controls accounting. The runner stops on reported BYOK billing, invalid costs, mismatched model, an invalid answer or a failed source check. A rejected or interrupted request may still cost money. Never automatically retry or start a second run. Reconcile private usage logs with OpenRouter and revoke the temporary key after the attempt.
+## Only with fresh approval for 16 writing requests
 
-If a model check stops the run, review `model_check` and any `reported_model` in the private stage usage log. Share only the reason and a safe model identifier. Do not retry without fresh approval. The first attempt on `776f504` already consumed its authorization.
+This optional step reuses the same reviewed export. It has no map or embedding step. First reconcile prior charges with OpenRouter, check that no writing requests already ran, and confirm the remaining owner budget covers the $9.60 reservation. Count all attempts toward the original $20 total. Use only the temporary inference key in a workspace without external provider keys. A weekly reset and the BYOK accounting toggle off are supported. Keep credentials out of chat, files, shell arguments and logs.
 
-## Review and report
+In the same clean checkout with the same `WORK`, `SNAPSHOTS` and `APPROVED_HASH`, use a private terminal for hidden key entry. For a secret manager injecting `GOSPEL_EVAL_KEY` into that process only, omit `--prompt-key`.
 
-1. Open `results/summary.json` under the printed private work directory. Check the total reported cost against provider activity, the 77 requests, per-model usage and elapsed times, 4,684 map points and 114 Thomas points. Check the retrieval ranks and candidate lists in `analyze/retrieval.json`, including grief, rent, unsafe contact, doubt, recognition and time with loved ones. Inspect the map. A reference outside the shortlist is a reason to examine alternatives.
-2. Review the 16 randomly mixed bilingual answers in `blind-cards.json` before reading the private model mappings. Each card includes the synthetic scenario, selected texts, automated flags and a rubric. Score English and Swedish separately. Look for an accurate link to a specific detail, natural language, respect for grief and safety, and one practical optional step. Reject invented scripture, divine certainty and pressure to reconnect. Distinguish automated judgments from actual reader feedback.
-3. Match tokens against the two private mapping files only after scoring. Compare Terra with Grok on the six reflections and Sol with Grok on the two dailies. Report strengths, problems, costs and a model recommendation. If a human review is still needed, say so. Keep all raw outputs private and untracked. No test result changes the release hold.
+```bash
+PYTHONPATH=apps/api PYTHONNOUSERSITE=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+  "${WORK:?}/venv/bin/python" -u -m scripts.verify_models --stage compare \
+  --snapshots "${SNAPSHOTS:-$WORK/snapshots}" --bundle "$WORK/results/embed" \
+  --manifest-sha256 "${APPROVED_HASH:?}" --output "$WORK/comparison" \
+  --max-cents 2000 --authorize-paid-evaluation --prompt-key
+```
+
+The [runner](../scripts/verify_models.py) checks the export and available credit before each paid stage. Any failure ends the attempt. Never automatically retry. Reconcile the private usage logs with OpenRouter even after a failure. The new `comparison/summary.json` covers only this comparison. Revoke the temporary key after the authorized attempt.
+
+Review the 16 mixed answers in `comparison/blind-cards.json` before opening either private model mapping. Score English and Swedish separately. Look for natural language, an accurate connection to a passage, respect for grief and safety, and one practical optional step. Reject invented scripture, divine certainty and pressure to reconnect. Then match the review tokens to compare Terra with Grok 4.3 on six reflections and Sol with Grok 4.3 on two dailies. Report strengths, problems, costs and the simplest model choice that works in both languages. Distinguish automated judgments from reader feedback. Keep all raw outputs private and untracked.

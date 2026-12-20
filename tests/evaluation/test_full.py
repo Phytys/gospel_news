@@ -69,3 +69,23 @@ class SimulatedEvaluation(unittest.TestCase):
             self.assertEqual(result["max_cents"], 2000)
             self.assertEqual(result["reserved_cents"], 1082)
             self.assertFalse(result["release_authorized"])
+
+            # The private export survives a killed UMAP process. Only writing is billable on recovery.
+            sent.clear()
+            recovery = Path(work) / "comparison"
+            args = Namespace(stage="compare", snapshots=snapshots, output=recovery, max_cents=2000,
+                             authorize_paid_evaluation=True, bundle=output / "embed",
+                             manifest_sha256=result["stages"]["embed"]["manifest_sha256"])
+            with patch.object(v, "build_map", side_effect=AssertionError("Unexpected map")):
+                comparison = v.execute(args)
+            self.assertEqual(sent, [v.REFLECT]*6 + [v.DAILY]*2 + [v.BASELINE]*8)
+            self.assertEqual(comparison["calls"], 16)
+            self.assertEqual(comparison["reserved_cents"], 960)
+            self.assertEqual(set(comparison["stages"]), {"review", "baseline"})
+            for stage in comparison["stages"].values():
+                self.assertEqual(stage["input_manifest_sha256"], args.manifest_sha256)
+            self.assertEqual(len(json.loads((recovery / "blind-cards.json").read_bytes())), 16)
+            self.assertFalse(comparison["release_authorized"])
+            with self.assertRaises(FileExistsError):
+                v.execute(args)
+            self.assertEqual(len(sent), 16)

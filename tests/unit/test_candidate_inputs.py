@@ -21,12 +21,15 @@ class CandidateInputs(unittest.TestCase):
                              embedding_version="v1")):
             path = Path(folder) / "vectors.jsonl"
 
-            def check(batch, digest=None):
+            def check(batch, digest=None, *, compact=False):
                 raw = "".join(json.dumps(item) + "\n" for item in batch).encode()
                 path.write_bytes(raw)
-                return candidate.imported_vectors(path, digest or sha256(raw).hexdigest(), rows)
+                return candidate.imported_vectors(path, digest or sha256(raw).hexdigest(), rows, as_matrix=compact)
 
             self.assertEqual(check(records[::-1]), [[0, 1], [1, 1]])
+            self.assertEqual(check(records[::-1], compact=True).tolist(), [[0, 1], [1, 1]])
+            with self.assertRaises(ValueError):
+                check(records, "f" * 64, compact=True)
             with self.assertRaises(ValueError):
                 check(records, "f" * 64)
             with self.assertRaises(ValueError):

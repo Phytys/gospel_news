@@ -118,28 +118,32 @@ def fixture_vectors(rows):
     return transform.transform(row["text"] for row in rows).toarray().tolist()
 
 
-def imported_vectors(path, digest, rows):
+def imported_vectors(path, digest, rows, *, as_matrix=False):
     """Match an independently approved offline JSONL export by identity, never position."""
     if not re.fullmatch("[a-f0-9]{64}", digest) or settings.openrouter_embed_model.startswith("fixture/"):
         raise ValueError("Explicit vector approval required")
-    by_id = {str(r["id"]): input_hash(r) for r in rows}
-    data = {}
+    pending = {str(r["id"]): (i, input_hash(r)) for i, r in enumerate(rows)}
+    if len(pending) != len(rows) or len(rows) > TOTAL:
+        raise ValueError("Invalid source identity set")
+    dims = settings.openrouter_embed_dimensions
+    # Evaluation uses float32 throughout. Keep only one JSON row of Python floats in memory.
+    data = np.empty((len(rows), dims), dtype=np.float32) if as_matrix else [None] * len(rows)
     actual = sha256()
     with Path(path).open("rb") as stream:
         while line := stream.readline(256_001):
-            if len(line) > 256_000 or len(data) >= TOTAL:
+            if len(line) > 256_000 or not pending:
                 raise ValueError("Oversize vector export")
             actual.update(line)
             entry = json.loads(line)
-            uid = entry["id"]
-            if (uid not in by_id or uid in data or by_id[uid] != entry["input_sha256"]
+            target = pending.pop(entry["id"], None)
+            if (target is None or target[1] != entry["input_sha256"]
                     or entry["model"] != settings.openrouter_embed_model
                     or entry["version"] != settings.embedding_version):
                 raise ValueError("Unverified vector identity")
-            data[uid] = validate_vector(entry["embedding"], settings.openrouter_embed_dimensions)
-    if actual.hexdigest() != digest or data.keys() != by_id.keys():
+            data[target[0]] = validate_vector(entry["embedding"], dims)
+    if actual.hexdigest() != digest or pending:
         raise ValueError("Incomplete or changed vector export")
-    return [data[str(r["id"])] for r in rows]
+    return data
 
 
 async def verify(session, rows, revision, model, dims, synthetic):

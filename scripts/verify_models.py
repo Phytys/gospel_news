@@ -149,7 +149,7 @@ def read_bundle(folder, approved, rows, queries, calls):
     require(hashlib.sha256(raw).hexdigest() == data["queries_sha256"], "Query export changed")
     values = json.loads(raw)
     require(isinstance(values, list) and len(values) == len(queries), "Incomplete query export")
-    return (imported_vectors(vectors, data["vectors_sha256"], rows),
+    return (imported_vectors(vectors, data["vectors_sha256"], rows, as_matrix=True),
             [validate_vector(v, DIMS) for v in values])
 
 
@@ -162,12 +162,14 @@ def analyze(folder, rows, vectors, cases, query_vectors):
         for (case, lang, _), ranking in zip(REVIEWS, rankings, strict=True)
     }
     write(folder / "retrieval.json", results)
+    print(f"Retrieval saved. Starting offline UMAP for {len(rows)} texts.", file=sys.stderr, flush=True)
     xy = np.asarray(build_map(vectors))
     require(xy.shape == (len(rows), 2) and np.isfinite(xy).all()
             and (np.ptp(xy, axis=0) > 0).all(), "Missing or degenerate projection")
     points = {str(r["id"]): point for r, point in zip(rows, xy.tolist(), strict=True)}
     require(len(points) == len(rows), "Duplicate map source")
     write(folder / "map.json", points)
+    print(f"Map saved with {len(points)} points.", file=sys.stderr, flush=True)
     return dict(summary=results["summary"], points=len(points),
                 thomas_points=sum(r["chunk_type"] == "saying" for r in rows),
                 map_sha256=digest(folder / "map.json"), retrieval_sha256=digest(folder / "retrieval.json"),
@@ -246,7 +248,7 @@ def run_stage(stage, folder, args, rows, cases, queries, requests, calls, *, key
         count, cents = (calls, 2) if stage == "embed" else (len(tasks), 60)
         with paid_run(folder, count, cents, authorized=args.authorize_paid_evaluation,
                       max_cents=args.max_cents, key=key, pending_cents=pending,
-                      full_run=args.stage == "full") as run:
+                      full_run=args.stage in ("full", "compare")) as run:
             if stage == "embed":
                 result = embed(run, folder, rows, queries, requests)
             else:
@@ -276,17 +278,22 @@ def execute(args):
         return plan(rows, queries, calls)
 
     costs = {"embed": 2*calls, "analyze": 0, "review": 60*len(REVIEWS), "baseline": 60*len(REVIEWS)}
-    full = args.stage == "full"
-    reserved = sum(costs.values()) if full else costs[args.stage]
+    paired = args.stage in ("full", "compare")
+    if args.stage == "compare":
+        # A reviewed export already exists. Neither embeddings nor UMAP are part of this run.
+        costs = {stage: costs[stage] for stage in ("review", "baseline")}
+    reserved = sum(costs.values()) if paired else costs[args.stage]
     if reserved:
         require(args.authorize_paid_evaluation is True and type(args.max_cents) is int
                 and reserved <= args.max_cents <= 2000,
                 "Explicit paid approval and sufficient budget required. Maximum evaluation budget is 2000 cents")
-    if full:
+    if args.stage == "full":
         require(calls <= 61 and len(REVIEWS) == 8 and reserved <= 1082, "Full comparison exceeds the fixed plan")
         require(not args.bundle and not args.manifest_sha256, "A full run starts with a fresh export")
     elif args.stage != "embed":
         require(args.bundle and args.manifest_sha256, "Reviewed export required")
+        if args.stage == "compare":
+            require(len(REVIEWS) == 8 and reserved == 960, "Unexpected comparison plan")
 
     require(args.output and args.output.is_absolute(), "Specify a new absolute output directory")
     folder = args.output.resolve()
@@ -296,7 +303,7 @@ def execute(args):
     if folder.exists():
         raise FileExistsError("Output directory exists")
     key = evaluation_key(getattr(args, "prompt_key", False)) if reserved else None
-    if not full:
+    if not paired:
         return run_stage(args.stage, folder, args, rows, cases, queries, requests, calls, key=key, pending=0)
 
     # This run is for evaluation only. Publishing or building a database still
@@ -316,7 +323,7 @@ def execute(args):
             current.manifest_sha256 = result["manifest_sha256"]
     total = sum(Decimal(r.get("cost_usd", "0")) for r in stages.values())
     require(total * 100 <= reserved, "Overall reservation exceeded")
-    report = dict(stage="full", status="needs_human_review", release_authorized=False,
+    report = dict(stage=args.stage, status="needs_human_review", release_authorized=False,
                   max_cents=args.max_cents, reserved_cents=reserved, reported_cost_usd=str(total),
                   calls=sum(r.get("calls", 0) for r in stages.values()),
                   blind_cards_sha256=combine_reviews(folder, stages), stages=stages)
@@ -327,7 +334,8 @@ def execute(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--snapshots", type=Path, required=True)
-    parser.add_argument("--stage", choices=("plan", "embed", "analyze", "review", "baseline", "full"), default="plan")
+    parser.add_argument("--stage", choices=("plan", "embed", "analyze", "review", "baseline", "compare", "full"),
+                        default="plan")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--bundle", type=Path)
     parser.add_argument("--manifest-sha256")

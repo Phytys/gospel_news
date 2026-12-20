@@ -33,18 +33,26 @@ def _project(matrix: np.ndarray) -> np.ndarray:
         return reducer.fit_transform(matrix)
 
 
-def build_map(vectors: list[list[float]]) -> list[tuple[float, float]]:
+def build_map(vectors: list[list[float]] | np.ndarray) -> list[tuple[float, float]]:
     """Project validated vectors to umap_v1 coordinates in the same order."""
-    if not isinstance(vectors, list) or not 4 <= len(vectors) <= MAX_ROWS:
-        raise ValueError("Invalid number of map sources")
-    if not isinstance(vectors[0], list):
+    if isinstance(vectors, np.ndarray) and vectors.ndim == 2 and vectors.dtype == np.float32:
+        rows, dimensions = vectors.shape
+    elif isinstance(vectors, list) and vectors and isinstance(vectors[0], list):
+        rows, dimensions = len(vectors), len(vectors[0])
+    else:
         raise ValueError("Invalid map input")
-    rows, dimensions = len(vectors), len(vectors[0])
+    if not 4 <= rows <= MAX_ROWS:
+        raise ValueError("Invalid number of map sources")
     if not 1 <= dimensions <= MAX_DIMENSIONS or rows * dimensions > MAX_CELLS:
         raise ValueError("Invalid map matrix dimensions")
-    matrix = np.empty((rows, dimensions), dtype=np.float32)
-    for i, vector in enumerate(vectors):
-        matrix[i] = validate_vector(vector, dimensions)
+    if isinstance(vectors, np.ndarray):
+        if not np.isfinite(vectors).all() or not vectors.any(axis=1).all():
+            raise ValueError("Expected finite, nonzero map vectors")
+        matrix = vectors
+    else:
+        matrix = np.empty((rows, dimensions), dtype=np.float32)
+        for i, vector in enumerate(vectors):
+            matrix[i] = validate_vector(vector, dimensions)
 
     xy = _project(matrix)
     if not isinstance(xy, np.ndarray) or xy.shape != (rows, 2) or xy.dtype.kind != "f":
