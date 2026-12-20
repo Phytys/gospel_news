@@ -41,14 +41,23 @@ async def embed_text(text: str) -> list[float]:
     return (await embed_texts([text]))[0]
 
 
-async def embed_texts(texts: list[str]) -> list[list[float]]:
+def embedding_request(texts: list[str], model: str, dimensions: int) -> dict:
     if not isinstance(texts, list) or not 1 <= len(texts) <= MAX_BATCH_SIZE:
         raise ValueError("Invalid embedding batch size")
     if any(not isinstance(text, str) or not text.strip() for text in texts):
         raise ValueError("Expected nonempty embedding input")
-    dimensions = settings.openrouter_embed_dimensions
     _check_dimensions(dimensions)
+    body = {"model": model, "input": texts, "dimensions": dimensions}
+    if sum(len(item.encode()) for item in texts) > 16000:
+        raise ValueError("Embedding request exceeds reserved allowance")
+    body["provider"] = {"allow_fallbacks": False, "max_price": {"prompt": 1, "request": 0}}
+    return body
+
+
+async def embed_texts(texts: list[str]) -> list[list[float]]:
     model = settings.openrouter_embed_model
+    dimensions = settings.openrouter_embed_dimensions
+    body = embedding_request(texts, model, dimensions)
     if settings.maintenance or not settings.provider_enabled or not settings.openrouter_api_key:
         raise RuntimeError("Embedding provider unavailable")
     url = f"{settings.openrouter_base_url.rstrip('/')}/embeddings"
@@ -60,14 +69,15 @@ async def embed_texts(texts: list[str]) -> list[list[float]]:
         headers["HTTP-Referer"] = settings.openrouter_site_url
     if settings.openrouter_app_title:
         headers["X-Title"] = settings.openrouter_app_title
-    body = {"model": model, "input": texts, "dimensions": dimensions}
-    if sum(len(item.encode()) for item in texts) > 16000:
-        raise ValueError("Embedding request exceeds reserved allowance")
-    body["provider"] = {"allow_fallbacks": False, "max_price": {"prompt": 1, "request": 0}}
     async with httpx.AsyncClient(timeout=20.0, follow_redirects=False, trust_env=False) as client:
         response = await client.post(url, headers=headers, json=body)
         response.raise_for_status()
         payload = response.json()
+    return parse_embeddings(payload, body)
+
+
+def parse_embeddings(payload: dict, request: dict) -> list[list[float]]:
+    model, texts, dimensions = request["model"], request["input"], request["dimensions"]
 
     if not isinstance(payload, dict) or "error" in payload or payload.get("model", model) != model:
         raise ValueError("Unexpected embedding response")

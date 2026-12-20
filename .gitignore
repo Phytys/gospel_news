@@ -117,3 +117,12 @@ docker-compose.override.yaml
 node_modules/
 .next/
 *.tsbuildinfo
+
+# Keep private evaluation outputs, credentials and database archives out of commits.
+vectors.jsonl
+queries.json
+usage.jsonl
+cards.json
+private-key.json
+*.pgdump
+*.dump

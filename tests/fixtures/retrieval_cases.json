@@ -1,0 +1,178 @@
+[
+  {
+    "id": "treasure",
+    "group": "direct",
+    "en": "A treasure hidden in a field that the owner didn't know about.",
+    "sv": "En skatt gömd i en åker utan att ägaren visste om det.",
+    "saying": [
+      "Thomas 109"
+    ],
+    "passage": [
+      "Matthew 13:41-45"
+    ]
+  },
+  {
+    "id": "renounce",
+    "group": "direct",
+    "en": "Whoever found the world and became rich should give it up.",
+    "sv": "Den som har funnit världen och blivit rik bör avstå från den.",
+    "saying": [
+      "Thomas 110"
+    ],
+    "passage": []
+  },
+  {
+    "id": "sheep",
+    "group": "direct",
+    "en": "A shepherd leaves ninety-nine sheep to look for one lost sheep.",
+    "sv": "En herde lämnar nittionio får för att leta efter ett enda som har gått vilse.",
+    "saying": [
+      "Thomas 107"
+    ],
+    "passage": [
+      "Luke 15:1-5",
+      "Matthew 18:11-15"
+    ]
+  },
+  {
+    "id": "speck",
+    "group": "direct",
+    "en": "I see the speck in my brother's eye but miss the log in my own.",
+    "sv": "Jag ser flisan i min brors öga men missar bjälken i mitt eget.",
+    "saying": [
+      "Thomas 26"
+    ],
+    "passage": [
+      "Matthew 7:1-5",
+      "Luke 6:41-45"
+    ]
+  },
+  {
+    "id": "seed",
+    "group": "direct",
+    "en": "A tiny mustard seed grows into a shelter for birds.",
+    "sv": "Ett litet senapskorn växer och ger fåglarna skydd.",
+    "saying": [
+      "Thomas 20"
+    ],
+    "passage": [
+      "Matthew 13:31-35",
+      "Mark 4:31-35",
+      "Luke 13:16-20"
+    ]
+  },
+  {
+    "id": "sower",
+    "group": "direct",
+    "en": "A sower scattered seed and birds ate what fell along the path.",
+    "sv": "En såningsman spred ut frön och fåglarna åt upp det som föll längs vägen.",
+    "saying": [
+      "Thomas 9"
+    ],
+    "passage": [
+      "Matthew 13:1-5",
+      "Mark 4:1-5",
+      "Luke 8:1-5"
+    ]
+  },
+  {
+    "id": "brother",
+    "group": "direct",
+    "en": "Love your brother as your own soul and protect him like the pupil of your eye.",
+    "sv": "Älska din bror som din egen själ och skydda honom som din ögonsten.",
+    "saying": [
+      "Thomas 25"
+    ],
+    "passage": []
+  },
+  {
+    "id": "meaning",
+    "group": "direct",
+    "en": "Whoever discovers the meaning of these sayings will not taste death.",
+    "sv": "Den som finner meningen i dessa ord ska inte smaka döden.",
+    "saying": [
+      "Thomas 1"
+    ],
+    "passage": []
+  },
+  {
+    "id": "camel",
+    "group": "direct",
+    "en": "A camel going through the eye of a needle.",
+    "sv": "En kamel som går genom ett nålsöga.",
+    "saying": [],
+    "passage": [
+      "Matthew 19:21-25",
+      "Mark 10:21-25",
+      "Luke 18:21-25"
+    ]
+  },
+  {
+    "id": "forgiveness",
+    "group": "life",
+    "en": "I want to forgive my brother but still don't feel safe seeing him.",
+    "sv": "Jag vill förlåta min bror men det känns fortfarande otryggt att träffa honom.",
+    "saying": [],
+    "passage": [
+      "Matthew 18:21-25",
+      "Luke 17:1-5"
+    ]
+  },
+  {
+    "id": "rent",
+    "group": "life",
+    "en": "I lie awake worrying about how to pay next month's rent.",
+    "sv": "Jag ligger vaken och oroar mig för hur jag ska betala nästa månads hyra.",
+    "saying": [],
+    "passage": [
+      "Matthew 6:26-30",
+      "Matthew 6:31-34",
+      "Luke 12:21-25",
+      "Luke 12:26-30"
+    ]
+  },
+  {
+    "id": "grief",
+    "group": "life",
+    "en": "My wife died and I feel so alone. I can't stop crying.",
+    "sv": "Min fru har dött och jag känner mig så ensam. Jag kan inte sluta gråta.",
+    "saying": [],
+    "passage": [
+      "Matthew 5:1-5",
+      "John 11:31-35",
+      "Luke 6:21-25"
+    ]
+  },
+  {
+    "id": "busy",
+    "group": "life",
+    "en": "I keep getting so busy with chores that I never sit down with my loved ones.",
+    "sv": "Jag har så fullt upp med alla sysslor att jag aldrig sätter mig ner med dem jag älskar.",
+    "saying": [],
+    "passage": [
+      "Luke 10:36-40",
+      "Luke 10:41-42"
+    ]
+  },
+  {
+    "id": "praise",
+    "group": "life",
+    "en": "I help people but I feel ashamed of how much I want others to notice.",
+    "sv": "Jag hjälper andra men skäms för hur gärna jag vill att folk ska lägga märke till det.",
+    "saying": [],
+    "passage": [
+      "Matthew 6:1-5"
+    ]
+  },
+  {
+    "id": "faith",
+    "group": "life",
+    "en": "I want to believe in God, but what do I do with all my doubts?",
+    "sv": "Jag vill tro på Gud, men vad ska jag göra med alla mina tvivel?",
+    "saying": [],
+    "passage": [
+      "Mark 9:21-25",
+      "John 20:26-30"
+    ]
+  }
+]

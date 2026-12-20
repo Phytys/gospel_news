@@ -1,0 +1,39 @@
+{
+  "stage": "plan",
+  "release_authorized": false,
+  "provider_calls_made": 0,
+  "sources": {
+    "verse": 3778,
+    "passage": 792,
+    "saying": 114
+  },
+  "texts": 4684,
+  "query_count": 38,
+  "model": "openai/text-embedding-3-large",
+  "dimensions": 1536,
+  "version": "v1",
+  "web_sha256": "dfae528874483d02110abf8e3e78a1a9ae395870ba529f461bbdd9bb74374414",
+  "thomas_sha256": "e779861de9f3fdb64263616ed5b3de3c3dd16114f6cb2712e5ab1c58bb85afd7",
+  "cases_sha256": "886bc48ca94c73ffd5d4561f83ab6a83ac38981d8f508c817cf21f9c5c79d96d",
+  "query_inputs_sha256": "d1f8568ae94f4cd27c7597026897531a3806fcbb63d6c938bed7b21fde8f32a0",
+  "embed": {
+    "calls": 61,
+    "reserved_cents": 122
+  },
+  "analyze": "Offline retrieval and UMAP. Requires a reviewed export.",
+  "review": {
+    "models": [
+      "openai/gpt-5.6-terra",
+      "openai/gpt-5.6-sol"
+    ],
+    "calls": 8,
+    "reserved_cents": 480
+  },
+  "baseline": {
+    "models": [
+      "x-ai/grok-4.3"
+    ],
+    "calls": 8,
+    "reserved_cents": 480
+  }
+}
