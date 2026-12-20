@@ -1,6 +1,11 @@
 """Rehearse a trusted, offline local test against disposable PostgreSQL fixtures.
 
     python scripts/test_isolation.py -- python -m unittest discover -s tests/integration -v
+    python scripts/test_isolation.py --restore-drill
+
+--restore-drill runs the fixed integration suite, then pg_dump and pg_restore
+inside separate disposable clusters. The custom-format archive stays in memory.
+No existing database, backup file or destination can be passed in.
 
 Requires asyncpg and the pinned image already on the local engine. The test
 process runs directly on the development machine. Keep it offline with
@@ -13,6 +18,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from contextlib import AsyncExitStack, ExitStack, contextmanager
+from datetime import datetime, timezone
 import hashlib
 import json
 import math
@@ -49,14 +55,14 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
-def docker(*args, env=None):
+def docker(*args, env=None, binary=False, payload=None):
     clean = {k: v for k, v in os.environ.items() if k not in DOCKER_KEYS}
     # Never echo docker inspect output or put credentials on the command line.
     result = subprocess.run(
         ["docker", f"--host=unix://{SOCKET}", *args], env={**clean, **(env or {})},
-        check=True, capture_output=True, text=True, timeout=40,
+        check=True, capture_output=True, text=not binary, input=payload, timeout=40,
     )
-    return result.stdout.strip()
+    return result.stdout if binary else result.stdout.strip()
 
 
 def preflight(fixture_only):
@@ -79,6 +85,7 @@ def preflight(fixture_only):
           f">= {MIN_SAMPLES} samples/phase every {PERIOD}s, {MAX_SECONDS}s test limit.", flush=True)
     if fixture_only:
         print("FIXTURES ONLY. Container resource isolation unverified. Release remains blocked.", flush=True)
+    return {"version": info["ServerVersion"], "cgroup_driver": info["CgroupDriver"]}
 
 
 class Fixture:
@@ -189,6 +196,7 @@ async def bootstrap(db, conn, others):
     env = {"CANDIDATE_DATABASE": db.db, "CANDIDATE_MARKER": marker}
     keys = ("DATABASE_URL", "API_DATABASE_URL", "WORKER_DATABASE_URL")
     passwords = {role: secrets.token_hex(18) for role in ROLES}
+    db.builder_password = passwords["gospel_builder"]
     for key, (user, password) in zip(keys, passwords.items(), strict=True):
         await conn.execute(f"CREATE ROLE {user} LOGIN PASSWORD '{password}'")
         env[key] = f"postgresql+asyncpg://{user}:{password}@/{db.db}?host={db.socket}"
@@ -229,15 +237,82 @@ async def observe(conn):
     return hashlib.sha256(repr([tuple(r) for r in rows]).encode()).hexdigest(), elapsed
 
 
-async def exercise(command, env, observers, candidate):
+TABLES = {
+    "corpus", "source_texts", "text_embeddings", "map_points", "daily_entries",
+    "daily_supplements", "daily_selection_history", "provider_attempts",
+}
+
+
+async def snapshot(conn, fixture, *, empty=False):
+    """Fingerprint all fields including vectors, notes, IDs and timestamps."""
+    valid = await conn.fetchval("""
+        SELECT current_database()=$1 AND inet_server_addr() IS NULL
+           AND shobj_description(oid, 'pg_database')=$2
+        FROM pg_database WHERE datname=current_database()
+    """, fixture.db, "gospel-lens-local:" + fixture.run)
+    require(valid, "Wrong fixture identity")
+    tables = await conn.fetch("SELECT tablename FROM pg_tables WHERE schemaname='public'")
+    require({row[0] for row in tables} == (set() if empty else TABLES), "Unexpected fixture schema")
+    if empty:
+        return
+    require(await conn.fetchval("SELECT synthetic AND ready FROM public.corpus WHERE id=1"),
+            "A complete synthetic fixture is required")
+    result = {}
+    for table in sorted(TABLES):
+        digest = hashlib.sha256()
+
+        async def consume(block):
+            digest.update(block)
+
+        # All eight tables have a single unique primary key in their first column.
+        status = await conn.copy_from_query(f"SELECT * FROM public.{table} ORDER BY 1",
+                                            output=consume, format="binary")
+        result[table] = {"rows": int(status.split()[1]), "sha256": digest.hexdigest()}
+    return result
+
+
+async def transfer(source, target, report):
+    require(source.id != target.id and source.run != target.run and source.socket != target.socket,
+            "Restore requires an independent disposable cluster")
+    source.inspect()
+    target.inspect()
+    async with AsyncExitStack() as stack:
+        src = await source.connect()
+        stack.push_async_callback(src.close)
+        dst = await target.connect()
+        stack.push_async_callback(dst.close)
+        before = await snapshot(src, source)
+        await snapshot(dst, target, empty=True)
+
+        def archive(fixture, program, *flags, payload=None):
+            return docker("exec", "--interactive", "--env=PGPASSWORD", fixture.id, program,
+                          "--host=/var/run/postgresql", "--username=gospel_builder", "--no-password",
+                          "--dbname", fixture.db, *flags, env={"PGPASSWORD": fixture.builder_password},
+                          binary=True, payload=payload)
+
+        # Only the fresh synthetic application schema is dumped. The target gets
+        # new passwords, roles, extensions and database-level grants via bootstrap.
+        data = await asyncio.to_thread(archive, source, "pg_dump", "--schema=public", "--format=custom")
+        require(data.startswith(b"PGDMP") and len(data) <= 64 * 1024**2, "Invalid synthetic backup")
+        # Filter the restore too, so it leaves the pre-provisioned public schema
+        # and its owners intact rather than attempting to create it a second time.
+        await asyncio.to_thread(archive, target, "pg_restore", "--schema=public",
+                                "--single-transaction", "--exit-on-error", payload=data)
+        require(before == await snapshot(dst, target), "Restored contents differ from backup source")
+        require(before == await snapshot(src, source), "Source changed during backup or restore")
+        report.update(archive_bytes=len(data), archive_sha256=hashlib.sha256(data).hexdigest(),
+                      matching_binary_copy=before)
+
+
+async def exercise(command, env, observers, candidate, *, restore=None, metrics=None):
     fingerprints = [(await observe(c))[0] for c in observers]
     print("Legacy and neighbor fingerprints:", *fingerprints, flush=True)
 
-    async def measure(phase, process=None):
+    async def measure(phase, active=lambda: False):
         samples = []
         peak_clients = peak_mib = 0
         start = time.monotonic()
-        while len(samples) < MIN_SAMPLES or (process and process.poll() is None):
+        while len(samples) < MIN_SAMPLES or active():
             require(time.monotonic() - start < MAX_SECONDS, "Local rehearsal timed out")
             for idx, conn in enumerate(observers):
                 digest, ms = await observe(conn)
@@ -255,14 +330,21 @@ async def exercise(command, env, observers, candidate):
             p95 = sorted(samples)[math.ceil(len(samples) * .95) - 1]
             require(p95 <= P95_MS, "Neighbor latency budget exceeded")
             await asyncio.sleep(PERIOD)
+        if metrics is not None:
+            metrics[phase] = dict(neighbor_samples=len(samples), neighbor_p95_ms=round(p95, 2),
+                                  peak_clients=peak_clients, peak_db_wal_mib=peak_mib)
         print(f"{phase}: neighbor samples={len(samples)}, p95_ms={p95:.2f}, "
               "errors=0, both fingerprints unchanged. "
               f"Sampled candidate peaks: {peak_clients} clients, {peak_mib} MiB DB + WAL.", flush=True)
 
     await measure("before")
+    if restore:
+        async with asyncio.TaskGroup() as group:
+            job = group.create_task(transfer(*restore))
+            await measure("backup_restore", lambda: not job.done())
     child = subprocess.Popen(command, env=env, cwd=ROOT, start_new_session=True)
     try:
-        await measure("during", child)
+        await measure("during", lambda: child.poll() is None)
     finally:
         if child.poll() is None:
             os.killpg(child.pid, signal.SIGTERM)
@@ -276,7 +358,7 @@ async def exercise(command, env, observers, candidate):
 
 
 async def run(args):
-    preflight(args.fixture_only)
+    engine = preflight(args.fixture_only)
     with tempfile.TemporaryDirectory(prefix="gl-", dir=args.scratch) as root, ExitStack() as stack:
         base = Path(root).resolve()
         run_id = secrets.token_hex(8)
@@ -307,20 +389,57 @@ async def run(args):
             for key in ("TEST_WEB_PATH", "TEST_THOMAS_PATH"):
                 if key in os.environ:
                     env[key] = str(Path(os.environ[key]).resolve(strict=True))
-            result = await exercise(args.command[1:], env, (legacy, neighbor), candidate)
+            command = args.command[1:]
+            report = dict(synthetic=True, fixture_only=args.fixture_only, image=IMAGE,
+                          build={}, restore={}, release_ready=False)
+            if args.restore_drill:
+                command = [sys.executable, "-m", "unittest", "discover", "-s", "tests/integration",
+                           "-p", "test_candidate.py", "-v"]
+                env["TEST_DRILL_STAGE"] = "source"
+            result = await exercise(command, env, (legacy, neighbor), candidate, metrics=report["build"])
+            if args.restore_drill and result == 0:
+                # The destination has no connection to the source network, data
+                # directory or roles. Never restore over the source or a sentinel.
+                folder = base / "restore"
+                folder.mkdir(mode=0o700)
+                target = Fixture(folder, secrets.token_hex(8), "candidate")
+                stack.enter_context(target.start())
+                target_conn = await target.ready()
+                clients.push_async_callback(target_conn.close)
+                target.verify(args.fixture_only)
+                restored_env = await bootstrap(target, target_conn, fixtures)
+                fixtures.append(target)
+                result = await exercise(command, {**env, **restored_env, "TEST_DRILL_STAGE": "restored"},
+                                        (legacy, neighbor), target_conn,
+                                        restore=(fixtures[0], target, report), metrics=report["restore"])
             for db in fixtures:
                 db.verify(args.fixture_only)
             print("Fixture restarts=0, OOM kills=0. Cross-fixture authentication denied.", flush=True)
-            return result
+    if args.restore_drill and result == 0:
+        report.update(
+            finished_at=datetime.now(timezone.utc).isoformat(timespec="seconds"), docker=engine,
+            scope="Local synthetic schema backup only. No live archive, volume or shared-host measurement.",
+            backup="pg_dump --schema=public --format=custom",
+            restore_mode="pg_restore --schema=public --single-transaction --exit-on-error",
+            synthetic_source_unchanged=True, sentinel_fingerprints_unchanged=True, resources_removed=True,
+            expected_http_status={"test_ready": 200, "production_ready": 503, "after_map_deletion": 503},
+            script_sha256={str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest()
+                           for path in (Path(__file__).resolve(), ROOT / "tests/integration/test_candidate.py")},
+        )
+        print("RESTORE_EVIDENCE", json.dumps(report, sort_keys=True), flush=True)
+    return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fixture-only", action="store_true")
+    parser.add_argument("--restore-drill", action="store_true", help="Run the fixed synthetic backup/restore test")
     parser.add_argument("--scratch", type=Path, help="Private temporary parent for Unix sockets")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
-    if args.command[:1] != ["--"] or len(args.command) < 2:
+    if args.restore_drill and args.command:
+        parser.error("--restore-drill does not accept a command")
+    if not args.restore_drill and (args.command[:1] != ["--"] or len(args.command) < 2):
         parser.error("Provide -- followed by a trusted local test command")
     try:
         sys.exit(asyncio.run(run(args)))

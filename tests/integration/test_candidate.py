@@ -31,25 +31,30 @@ class Candidate(unittest.TestCase):
         args = dict(url=env["DATABASE_URL"], target=target, web=env["TEST_WEB_PATH"],
                     thomas=env["TEST_THOMAS_PATH"], synthetic=True)
         target.validate(args["url"])
-        with self.assertRaises(ValueError):
-            await build.candidate(**{**args, "url": env["API_DATABASE_URL"]}, build=True)
-        with self.assertRaises(ValueError):
-            await build.candidate(**{**args, "target": build.Target(target.name, "wrong")}, build=True)
-        with self.assertRaisesRegex(ValueError, "No complete"):
-            await build.candidate(**args)
-        # Fail after creating the schema and loading rows, before verification.
-        with (patch.object(build, "fixture_vectors", return_value=[[1.] * build.FIXTURE_DIMS] * db.TOTAL),
-              patch.object(build, "build_map", return_value=[(1, 2)] * db.TOTAL),
-              patch.object(build, "verify", side_effect=ValueError("injected final failure")),
-              self.assertRaisesRegex(ValueError, "injected final failure")):
-            await build.candidate(**args, build=True)
-        async with db.engine.connect() as conn:
-            self.assertFalse(await target.inspect(conn), "Failed build leaked a partial schema")
-        report = await build.candidate(**args, build=True)
+        restored = env.get("TEST_DRILL_STAGE") == "restored"
+        if restored:
+            # The restored target must pass the full read-only builder verification.
+            report = await build.candidate(**args)
+        else:
+            with self.assertRaises(ValueError):
+                await build.candidate(**{**args, "url": env["API_DATABASE_URL"]}, build=True)
+            with self.assertRaises(ValueError):
+                await build.candidate(**{**args, "target": build.Target(target.name, "wrong")}, build=True)
+            with self.assertRaisesRegex(ValueError, "No complete"):
+                await build.candidate(**args)
+            # Fail after creating the schema and loading rows, before verification.
+            with (patch.object(build, "fixture_vectors", return_value=[[1.] * build.FIXTURE_DIMS] * db.TOTAL),
+                  patch.object(build, "build_map", return_value=[(1, 2)] * db.TOTAL),
+                  patch.object(build, "verify", side_effect=ValueError("injected final failure")),
+                  self.assertRaisesRegex(ValueError, "injected final failure")):
+                await build.candidate(**args, build=True)
+            async with db.engine.connect() as conn:
+                self.assertFalse(await target.inspect(conn), "Failed build leaked a partial schema")
+            report = await build.candidate(**args, build=True)
+            with patch.object(build, "build_map", side_effect=AssertionError("recomputed existing map")):
+                self.assertEqual(report, await build.candidate(**args, build=True))
         print("Verified local corpus", report, flush=True)
         self.assertEqual((report["thomas"], report["vectors"], report["points"]), (114, 4684, 4684))
-        with patch.object(build, "build_map", side_effect=AssertionError("recomputed existing map")):
-            self.assertEqual(report, await build.candidate(**args, build=True))
         api = db.make_engine(env["API_DATABASE_URL"])
         worker = db.make_engine(env["WORKER_DATABASE_URL"])
         try:
@@ -67,7 +72,10 @@ class Candidate(unittest.TestCase):
                             async with engine.begin() as conn:
                                 await conn.execute(text(stmt))
                 with patch.object(db, "AsyncSessionLocal", async_sessionmaker(api, expire_on_commit=False)):
-                    await self.exercise_http(api, worker)
+                    if restored:
+                        await self.check_restored_archive()
+                    else:
+                        await self.exercise_http(api, worker)
         finally:
             await api.dispose()
             await worker.dispose()
@@ -155,16 +163,47 @@ class Candidate(unittest.TestCase):
                         with self.assertRaises(RateLimited):
                             async with provider_slot(two, "daily", day=day):
                                 self.fail("Duplicate day lease")
+                if os.environ.get("TEST_DRILL_STAGE") == "source":
+                    async with factory() as s:
+                        self.assertIsNotNone(await daily_service.generate_daily_for_date(s, day - timedelta(days=1)))
                 with patch.object(ask_service, "embed_text", side_effect=TimeoutError("Private")):
                     for _ in range(2):
                         response = await client.post("/api/v1/ask", json=data)
                         self.assertEqual(response.status_code, 503)
                         self.assertNotIn("Private", response.text)
                     self.assertEqual((await client.post("/api/v1/ask", json=data)).status_code, 429)
-                # Change the synthetic candidate as the offline owner. Never keep serving it.
-                async with db.engine.begin() as conn:
-                    await conn.execute(text("DELETE FROM map_points WHERE source_text_id=:id"),
-                                       {"id": treasure["id"]})
-                self.assertEqual((await client.get("/ready")).status_code, 503)
-                self.assertEqual((await client.get(url)).status_code, 503)
-                self.assertEqual((await client.get("/health")).json(), {"ok": True})
+                if os.environ.get("TEST_DRILL_STAGE") != "source":
+                    await self.check_invalidation(client, treasure["id"])
+
+    async def check_restored_archive(self):
+        transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 42))
+        with (patch.multiple(settings, provider_enabled=False, daily_enabled=False),
+              patch.object(httpx.AsyncHTTPTransport, "handle_async_request", side_effect=AssertionError("No external HTTP"))):
+            async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+                self.assertEqual((await client.get("/ready")).status_code, 200)
+                with patch.object(settings, "app_env", "production"):
+                    self.assertEqual((await client.get("/ready")).status_code, 503)
+                archive = (await client.get("/api/v1/daily/archive")).json()["entries"]
+                self.assertEqual(len(archive), 2)
+                for lang, expected in (("en", ["en", "en"]), ("sv", ["en", "sv"])):
+                    for entry, edition in zip(archive, expected, strict=True):
+                        params = {"language": lang, "d": entry["entry_date"]}
+                        data = (await client.get("/api/v1/daily", params=params)).json()
+                        self.assertEqual(data["entry_date"], entry["entry_date"])
+                        self.assertEqual(data["language"], edition)
+                        self.assertEqual(data["generation_model"], "test")
+                        self.assertEqual(data["thomas"]["tradition"], "thomas")
+                points = (await client.get("/api/v1/map?tradition=thomas")).json()["points"]
+                self.assertEqual({p["ref_label"] for p in points}, {f"Thomas {i}" for i in range(1, 115)})
+                treasure = next(p for p in points if p["ref_label"] == "Thomas 109")
+                node = (await client.get("/api/v1/map/node/" + treasure["id"])).json()
+                self.assertIn("treasure [hidden]", node["primary_text"])
+                await self.check_invalidation(client, treasure["id"])
+
+    async def check_invalidation(self, client, source_id):
+        # Exercise the guard only after verification, on the disposable copy in drill mode.
+        async with db.engine.begin() as conn:
+            await conn.execute(text("DELETE FROM map_points WHERE source_text_id=:id"), {"id": source_id})
+        self.assertEqual((await client.get("/ready")).status_code, 503)
+        self.assertEqual((await client.get("/api/v1/map/node/" + source_id)).status_code, 503)
+        self.assertEqual((await client.get("/health")).json(), {"ok": True})

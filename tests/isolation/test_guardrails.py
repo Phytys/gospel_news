@@ -58,3 +58,43 @@ class Baseline(unittest.IsolatedAsyncioTestCase):
 
     async def test_excess_connections_block_build(self):
         await self.verify_stop(match="connection budget", clients=runner.MAX_CLIENTS + 1)
+
+
+class RestoreDrill(unittest.IsolatedAsyncioTestCase):
+    async def test_source_can_never_be_the_restore_target(self):
+        fixture = runner.Fixture(Path("/unused"), "run", "candidate")
+        with patch.object(runner, "docker") as command:
+            with self.assertRaisesRegex(RuntimeError, "independent"):
+                await runner.transfer(fixture, fixture, {})
+            command.assert_not_called()
+
+    async def test_reject_foreign_nonempty_and_nonsynthetic_fixtures(self):
+        fixture = runner.Fixture(Path("/unused"), "run", "candidate")
+        conn = AsyncMock()
+        conn.fetchval.return_value = False
+        with self.assertRaisesRegex(RuntimeError, "identity"):
+            await runner.snapshot(conn, fixture)
+        conn.fetchval.return_value = True
+        conn.fetch.return_value = [(name,) for name in runner.TABLES]
+        with self.assertRaisesRegex(RuntimeError, "schema"):
+            await runner.snapshot(conn, fixture, empty=True)
+        conn.fetchval.side_effect = [True, False]
+        with self.assertRaisesRegex(RuntimeError, "synthetic"):
+            await runner.snapshot(conn, fixture)
+        conn.copy_from_query.assert_not_called()
+
+    async def test_archive_failure_never_reports_success(self):
+        src = MagicMock(id="one", run="source", socket="/a", connect=AsyncMock())
+        dst = MagicMock(id="two", run="target", socket="/b", connect=AsyncMock())
+        for archive, snapshots, message in (
+            (b"bad", ["data", None], "Invalid synthetic"),
+            (b"PGDMP", ["data", None, "corrupt"], "Restored contents"),
+            (b"PGDMP", ["data", None, "data", "changed"], "Source changed"),
+        ):
+            with (self.subTest(message=message), patch.object(runner, "docker", return_value=archive) as cmd,
+                  patch.object(runner, "snapshot", side_effect=snapshots)):
+                report = {}
+                with self.assertRaisesRegex(RuntimeError, message):
+                    await runner.transfer(src, dst, report)
+                self.assertEqual(report, {})
+                self.assertEqual(cmd.call_count, 1 if archive == b"bad" else 2)
