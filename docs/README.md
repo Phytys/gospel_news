@@ -6,6 +6,8 @@
 
 ## What to read first
 
+The [verification record](VERIFICATION.md) links to the executable checks, model inputs, candidate rankings, container advisory inventory and measured backup rehearsal. Production checks require separate authorization.
+
 | Area | Work on the PR branch | Outstanding work |
 |---|---|---|
 | Security | [PR review and regression cases](SECURITY_REVIEW.md), [isolation checks](DEPLOYMENT.md), [shared domain](SUBDOMAIN_DEPLOYMENT.md) | Verify [container limits](CONTAINERS.md), outbound controls and host capacity independently. Payments remain separate. |

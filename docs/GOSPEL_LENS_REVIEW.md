@@ -53,6 +53,8 @@ These are reference checks. They do not establish that the translations agree wo
 
 ## How to compare models
 
+The [verification guide](VERIFICATION.md) contains the offline E5 experiment, the dry run for the approved embedding model and the separate evaluation stages. The test corpus is corrected locally. Any paid step requires separate approval.
+
 The original [Grok 4.1 Fast](https://openrouter.ai/x-ai/grok-4.1-fast) has no available provider on OpenRouter at review time. The reported live model is Grok 4.3. Use it as the evaluation baseline. The proposed configuration uses GPT-5.6 Terra for personal reflections. Automatic archive translations are removed. GPT-5.6 Sol handles new Daily readings, where one generation serves all readers. A bilingual response costs more output tokens than a single-language response, but switching languages reuses it. See [the candidate settings](../README.md#upgrading-an-existing-installation) for the two model settings and the single-model option.
 
 | OpenRouter candidate | Input / 1M tokens | Output / 1M tokens | Example request* |
@@ -86,4 +88,4 @@ Score each answer from 0 to 2 on textual accuracy, specificity, respect for the 
 
 ## Verification and limits
 
-The Next.js production build and 12 unit tests passed. Local PostgreSQL with pgvector handled paired readings, simultaneous creation, cached translations, and rollback after an invalid replacement. Browser checks covered desktop and mobile, flag switching, saved language, non-submission of private drafts during switching, sharing, questions, archive search, map selection and error recovery. Model and embedding calls used fixtures. The offline demo uses four prepared examples and a word-based map. The production map uses stored embeddings and UMAP. No live user data, deployment or provider key was used.
+At the initial design review the Next.js production build and 12 unit tests passed. See the [current security review](SECURITY_REVIEW.md) for the later tests and read-only Daily behavior. Local PostgreSQL with pgvector handled paired readings, simultaneous creation, cached translations, and rollback after an invalid replacement. Browser checks covered desktop and mobile, flag switching, saved language, non-submission of private drafts during switching, sharing, questions, archive search, map selection and error recovery. Model and embedding calls used fixtures. The offline demo uses four prepared examples and a word-based map. The production map uses stored embeddings and UMAP. No live user data, deployment or provider key was used.

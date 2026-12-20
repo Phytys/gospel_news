@@ -14,6 +14,8 @@ The API serves verified readings in English and Swedish. Daily GETs never genera
 
 ## Checks
 
+Start with the [verification results and commands](docs/VERIFICATION.md). The [model plan](docs/evidence/plan.json), [retrieval rankings](docs/evidence/e5.json), [image scan](docs/evidence/images.json) and [synthetic restore](docs/evidence/restore.json) can be inspected without access to any server. Release remains on hold.
+
 From a clean checkout, use an isolated Python 3.12 environment and Node 24. Install dependencies separately from offline tests. Do not load a developer environment file or real credentials.
 
 ```bash

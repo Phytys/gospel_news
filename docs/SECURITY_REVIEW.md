@@ -10,7 +10,7 @@
 | Neighbor safety | [Compose](../docker-compose.yml) uses prebuilt images, per-service resource and log limits, private PostgreSQL and loopback web and API ports. The working-tree deployment path is disabled. | **Strict local enforcement check blocked.** Verify effective limits, egress, storage, proxy routing and measured headroom before any release. |
 | Administration | No admin or save routes. The API and worker use distinct non-owner database roles and receive separate configuration. Neither may edit the corpus. | Verify real credentials, grants and network isolation independently. Never give either runtime the bootstrap identity. |
 | Model work | [Shared PostgreSQL quotas](../apps/api/app/rate_limit.py), bounded timeouts, worker leases, no provider work on reads, and no open database transaction during remote generation. All provider flags default off. | Evaluate the approved models, strict schema support, routing price filters, provider-side budget and actual usage in both languages when authorized. |
-| Dependencies | Locked Next.js 16.5.3, React 19.3.1, Node 24 image and hash-locked Python dependencies. Both npm audits and both Python package audits found zero known advisories in the tested resolutions. | Re-audit final artifacts, including base OS packages. The prior framework severity was a package advisory rating. Application of individual image-optimizer or platform advisories was never established. |
+| Dependencies | Locked Next.js 16.5.3, React 19.3.1, Node 24 image and hash-locked Python dependencies. Both npm audits and both Python package audits found zero known advisories in the tested resolutions. | Review the [remaining Debian package matches](CONTAINERS.md#image-scan) and re-scan any replacement. The prior framework severity was a package advisory rating. Application of individual image-optimizer or platform advisories was never established. |
 | Privacy | [Ephemeral Reflect](../apps/api/app/services/ask_service.py) and [explicit share previews](../apps/web/src/components/ShareReading.tsx). Only published passages are selected by default. The usage ledger keeps a keyed client identifier. | Confirm [retention, proxy logs, operator disclosures and provider handling](PRIVACY.md). |
 
 ## Local evidence
@@ -19,14 +19,16 @@ The [rehearsal instructions](CANDIDATE.md) reproduce the checks. The final fixtu
 
 - The original parser reproduced 57 odd labels on the reconstructed fixture. All 114 corrected title and body fingerprints matched the independent SQL reference. The candidate had 3,778 Gospel verses, 792 canonical passages and 114 Thomas sayings. It had 4,684 vectors and 4,684 map points. The API returned all 114 Thomas references, with hidden treasure at 109. Svenska 1917 covered 779 of 792 passages and 3,764 of 3,778 verses.
 - The [database test](../tests/integration/test_candidate.py) rejected the wrong role and marker. An injected verification failure rolled back both schema and rows. A repeated build returned the same revision without rebuilding. The runtime denied writes to primary tables and refused a synthetic manifest in production mode. Removing a test map point closed readiness and public reads. The fixture databases were removed after the rehearsal.
-- Six isolation checks, four rendered Compose checks, 49 unit tests and one full integration test passed. The web production build, type checks and [headless browser journeys](../tests/web/privacy.py) at 320 and 1,280 pixels passed. Local container smoke checks covered non-root application processes. See the [build and image checks](CONTAINERS.md) for scope.
-- The engine reported no cgroup driver. The strict gate stopped before startup. The following measurements come only from the separate fixture mode, with no external network on the disposable database containers. The test process ran on the development machine. A synthetic database query does not measure another web app's behavior.
+- The [verification run](VERIFICATION.md) passed 68 unit tests, 9 isolation guard tests, 17 infrastructure checks including four Compose renders, and separate build and restore phases of the same PostgreSQL integration test. The web production build, type checks and [headless browser journeys](../tests/web/privacy.py) at 320 and 1,280 pixels passed. Local container smoke checks covered non-root application processes. See the [build and image checks](CONTAINERS.md) for scope.
+- The engine reported no cgroup driver. The strict gate stopped before startup. The following measurements come from the [latest fixture-only build and recovery test](evidence/restore.json), with no external network on the disposable database containers. The test process ran on the development machine. A synthetic database query does not measure another web app's behavior.
 
 | Phase | Neighbor samples | p95 query latency | Errors | Sampled peak candidate DB and WAL | Sampled peak clients |
 |---|---:|---:|---:|---:|---:|
-| Before | 20 | 0.45 ms | 0 | 24 MiB | 1 |
-| During | 1,401 | 0.97 ms | 0 | 65 MiB | 5 |
-| After | 20 | 0.97 ms | 0 | 65 MiB | 1 |
+| Before build | 20 | 0.27 ms | 0 | 24 MiB | 1 |
+| During build | 1,437 | 1.51 ms | 0 | 65 MiB | 4 |
+| After build | 20 | 1.10 ms | 0 | 65 MiB | 1 |
+| Backup and restore | 20 | 1.30 ms | 0 | 49 MiB | 2 |
+| Restored API checks | 23 | 0.22 ms | 0 | 49 MiB | 2 |
 
 The declared threshold was 100 ms p95 with zero errors or restarts. Both synthetic data fingerprints were unchanged. There were no restarts or OOM kills. Host CPU, memory, process and disk limits remain unverified. No load or availability check ran against Echo, SpendZEC or any other real app.
 

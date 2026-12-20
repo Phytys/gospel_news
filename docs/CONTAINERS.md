@@ -36,6 +36,30 @@ uvx pip-audit --disable-pip --require-hashes -r apps/api/requirements.txt
 
 For intentional dependency updates, edit the corresponding `.in` files in `apps/api` and run the two commands recorded at the top of their generated files, runtime first. Recheck both locks, run the test suites, and rebuild and scan the final images.
 
+## Image scan
+
+The [local image inventory](evidence/images.json) records the exact Linux amd64 image IDs, scanner version, advisory database and package matches. These IDs identify the locally scanned filesystems. A rebuild, new platform or different artifact requires a fresh scan. The builds used a temporary CA mount for dependency installation. Web removes the install tools in its final stage. Its High matches dropped from 50 to 28.
+
+| Image | Critical matches | High matches | High matches with fixes listed |
+|---|---:|---:|---:|
+| API | 2 | 61 | 0 |
+| Worker | 2 | 61 | 0 |
+| Web | 4 | 28 | 0 |
+| PostgreSQL with pgvector | 9 | 115 | 10 |
+
+Each row counts package and advisory pairs. Several packages can share an advisory. All High and Critical findings are in Debian packages. Grype listed no Critical fixes. Review supported base images and the installed glibc and login packages in the database image before selecting a compatible patched digest. Verify PostgreSQL 16, pgvector, ownership, restoration and the entire test suite again for any replacement. A match does not establish that the app exposes a vulnerability.
+
+Use the local engine function and fresh build tags above. Preload the exact pinned database image and a verified Grype binary and advisory database separately. Allow room for the unpacked advisory database and an exported image. Run off-host, separately from the restore drill.
+
+```bash
+python scripts/scan_images.py \
+  --api "$(local_docker image inspect --format '{{.Id}}' gospel-lens-api:local)" \
+  --worker "$(local_docker image inspect --format '{{.Id}}' gospel-lens-worker:local)" \
+  --web "$(local_docker image inspect --format '{{.Id}}' gospel-lens-web:local)"
+```
+
+The [scanner wrapper](../scripts/scan_images.py) uses the local socket, disables updates and external lookups, and checks image identity before reporting. Exit 2 with JSON means review required. Exit 1 means incomplete. Exit 0 means no High or Critical matches in that scan. None establishes that an image is safe to deploy.
+
 ## Runtime contract
 
 [Compose](../docker-compose.yml) requires prebuilt `API_IMAGE`, `WORKER_IMAGE` and `WEB_IMAGE` references already available to the verified engine. Review production artifacts by immutable digest before any authorized release. The deployment script is disabled. See [the environment example](../.env.example) for names only.
@@ -57,4 +81,4 @@ Local image checks used an isolated build with a temporary proxy CA mount. The P
 
 **Resource enforcement failed verification here.** The local rootless engine reported no cgroup driver. For example, the disposable database requested 0.75 CPU but its cgroup showed the entire sandbox quota of 4 CPUs. Docker configuration values alone do not prove isolation. Repeat the strict [local rehearsal](../scripts/test_isolation.py) on an engine with delegated CPU, memory and PID controllers. Any fixture-only run is limited to functional evidence.
 
-Before release, verify actual limits on each container and observe the synthetic neighbor under controlled load. Independently validate the [network and proxy controls](SUBDOMAIN_DEPLOYMENT.md). Dedicated bridges isolate membership but leave outbound routes on the edge networks. No destination allowlist, host disk quota, image vulnerability scan or shared-host capacity has been demonstrated here. Keep the release blocked until those checks pass.
+Before release, verify actual limits on each container and observe the synthetic neighbor under controlled load. Independently validate the [network and proxy controls](SUBDOMAIN_DEPLOYMENT.md). Dedicated bridges isolate membership but leave outbound routes on the edge networks. The [scan](#image-scan) requires review. No destination allowlist, host disk quota or shared-host capacity has been demonstrated here. Keep the release blocked until those checks pass.

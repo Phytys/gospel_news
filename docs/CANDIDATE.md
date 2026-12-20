@@ -33,6 +33,20 @@ The [integration test](../tests/integration/test_candidate.py) exercises the fol
 4. Exercise both runtime roles, source restrictions, bilingual API results, publication, simultaneous Swedish reads, anonymous Ask, quotas and simulated provider failures. Invalidate a map point at the end and confirm that readiness and public reads close. The synthetic database is discarded.
 5. Check the neighbor's latency and data fingerprints, peak candidate connections and storage, and container restarts. A PostgreSQL probe measures only this local fixture. No HTTP availability, proxy routing or VPS capacity can be inferred for other applications.
 
+## Backup and restore drill
+
+On a verified disposable local engine with the pinned image already present, the following command runs the build and restore checks together. Allow scratch space for four isolated PostgreSQL containers. Run image scans separately.
+
+```bash
+TEST_WEB_PATH="$SNAPSHOTS/web.zip" TEST_THOMAS_PATH="$SNAPSHOTS/mattison.html" python scripts/test_isolation.py --restore-drill
+```
+
+The strict mode stops if CPU, memory and process controls are unavailable. The [recorded run](evidence/restore.json) used `--fixture-only --restore-drill` to test functionality. This command accepts no source database, destination database, backup path or arbitrary child command. It dumps only the synthetic candidate's public schema into memory and restores it in a transaction on a fourth PostgreSQL instance with a fresh identity, extensions and credentials.
+
+The harness compares ordered binary copies of all eight tables before and after transfer. It rechecks corpus readiness, both archived dailies, Swedish fallback, the full Thomas map and the content of 109. It verifies that a synthetic manifest fails in production mode. Deleting a point in the restored fixture must then close readiness and public reads. The final `RESTORE_EVIDENCE` line appears only after cleanup. Expect fresh timestamps, IDs, table hashes and timing samples on a new run.
+
+Do not use this fixture tool with the live installation. The existing volume, archive, roles, encryption and rollback need a separately authorized [recovery rehearsal](DEPLOYMENT.md#future-release-checklist).
+
 ## Builder contract
 
 The [offline builder](../apps/api/app/candidate.py) accepts only a private Unix socket on a local PostgreSQL 16 target. It requires an explicit `DATABASE_URL` using the non-superuser owner `gospel_builder`, a matching `--database gospel_candidate_<16 hex digits>`, independent `--marker gospel-lens-local:<same digits>` matching the database comment, and `--web` and `--thomas` paths. The harness provisions the role boundaries and extensions separately. There is no remote target, fallback DSN or reset option.
@@ -41,7 +55,7 @@ Verification is the default. Only `--build` permits installation in an empty sch
 
 - `--synthetic` requires `APP_ENV=test`. It uses 128-dimensional character n-gram vectors under the explicit fixture model. Production readiness rejects synthetic manifests.
 - A future non-synthetic run needs an independently approved offline JSONL export and its SHA-256 via `--vectors` and `--digest`. Use the UUIDs from `source_records`. Each record requires `id`, `input_sha256` for the UTF-8 body, `model`, `version` and a numeric `embedding` array matching configured dimensions. Missing, duplicate, mismatched and malformed results fail. Verify the origin and quality of the export independently. A caller-supplied digest alone cannot establish provenance.
-- The builder makes no provider calls. No production embedding export was generated or approved. A new schema, real vectors, restoration and cutover need their own operator review. See the [release checklist](DEPLOYMENT.md#future-release-checklist).
+- The builder makes no provider calls. No production embedding export was generated or approved. See the [off-host evaluation stages](VERIFICATION.md#separately-authorized-model-work). A new schema, real vectors, restoration and cutover need their own operator review. See the [release checklist](DEPLOYMENT.md#future-release-checklist).
 
 ## Provider controls
 
