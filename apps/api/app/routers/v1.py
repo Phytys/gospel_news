@@ -14,6 +14,7 @@ from ..db import get_session
 from ..models import DailyEntry, UserSessionAsk
 from ..services.ask_service import run_ask
 from ..services.daily_service import (
+    daily_notes,
     editorial_today,
     generate_daily_for_date,
     get_daily,
@@ -22,7 +23,8 @@ from ..services.daily_service import (
 from ..services.map_service import get_node, list_map_points, map_query_point
 from ..settings import settings
 from ..rate_limit import ask_limiter
-from ..text_sanitize import sanitize_source_display
+from ..prompts_contracts import Language
+from ..readings import reading, theme_name
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +32,8 @@ router = APIRouter()
 
 
 class AskIn(BaseModel):
-    text: str = Field(..., max_length=4000)
+    text: str = Field(..., min_length=1, max_length=settings.ask_max_input_chars)
+    language: Language = "en"
     timezone: str = "UTC"
     save_prompt: bool = False
 
@@ -45,64 +48,44 @@ async def api_ask(payload: AskIn, request: Request, session: AsyncSession = Depe
             detail=f"Too many requests. Please wait {wait}s.",
             headers={"Retry-After": str(wait)},
         )
+    if not payload.text.strip():
+        raise HTTPException(status_code=400, detail="A question or thought is required")
     try:
-        return await run_ask(session, text=payload.text.strip(), save_prompt=payload.save_prompt)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        return await run_ask(
+            session, text=payload.text.strip(), save_prompt=payload.save_prompt, language=payload.language
+        )
+    except Exception as exc:
+        # Never echo validation failures, model responses or provider details to the browser.
+        logger.warning("Ask failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Reflection unavailable") from exc
 
 
 @router.get("/daily/archive")
-async def api_daily_archive(session: AsyncSession = Depends(get_session)) -> Dict[str, Any]:
-    """List published dailies (date + theme) for browsing past days."""
-    entries = await list_published_daily_summaries(session)
-    return {"entries": entries}
+async def api_daily_archive(
+    language: Language = "en", session: AsyncSession = Depends(get_session)
+) -> Dict[str, Any]:
+    return {"entries": await list_published_daily_summaries(session, language)}
 
 
-async def _daily_payload(session: AsyncSession, entry: DailyEntry) -> Dict[str, Any]:
+async def _daily_payload(session: AsyncSession, entry: DailyEntry, language: Language = "en") -> Dict[str, Any]:
     from ..models import SourceText
 
-    res = await session.execute(
-        select(SourceText).where(SourceText.id.in_([entry.canonical_source_text_id, entry.thomas_source_text_id]))
-    )
-    rows = {r.id: r for r in res.scalars().all()}
-    c = rows.get(entry.canonical_source_text_id)
-    t = rows.get(entry.thomas_source_text_id)
+    canonical = await session.get(SourceText, entry.canonical_source_text_id)
+    thomas = await session.get(SourceText, entry.thomas_source_text_id)
+    if not canonical or canonical.tradition != "canonical" or not thomas or thomas.tradition != "thomas":
+        raise HTTPException(status_code=500, detail="Reading unavailable")
     return {
         "entry_date": entry.entry_date.isoformat(),
-        "theme_label": entry.theme_label,
-        "daily_rationale_ai_assisted": entry.daily_rationale_text,
-        "canonical": {
-            "id": str(c.id),
-            "ref_label": c.ref_label,
-            "primary_text": sanitize_source_display(c.text),
-            "tradition": "canonical",
-        }
-        if c
-        else None,
-        "thomas": {
-            "id": str(t.id),
-            "ref_label": t.ref_label,
-            "primary_text": sanitize_source_display(t.text),
-            "tradition": "thomas",
-            "noncanonical_label": "Primary Text — Gospel of Thomas (noncanonical)",
-        }
-        if t
-        else None,
-        "interpretation_ai_assisted": entry.interpretation_text,
-        "plain_reading_ai_assisted": entry.plain_reading_text,
-        "deeper_reading_ai_assisted": entry.deeper_reading_text,
-        "why_matched_ai_assisted": entry.why_matched_text,
-        "tension_ai_assisted": entry.tension_text,
-        "reflection_questions_ai_assisted": entry.reflection_questions,
-        "generation_model": entry.generation_model,
-        "generation_prompt_version": entry.generation_prompt_version,
+        "theme_label": theme_name(entry.theme_label, language),
+        "canonical": reading(canonical, language),
+        "thomas": reading(thomas, language),
+        **await daily_notes(session, entry, language),
     }
 
 
 @router.get("/daily")
 async def api_daily(
+    language: Language = "en",
     d: Optional[str] = None,
     session: AsyncSession = Depends(get_session),
 ) -> Dict[str, Any]:
@@ -121,14 +104,13 @@ async def api_daily(
             try:
                 await generate_daily_for_date(session, digest_date)
                 logger.info("api_daily: generated missing daily for %s on demand", digest_date)
-            except ValueError:
-                pass
             except Exception as e:
-                logger.warning("api_daily: on-demand generate failed for %s: %s", digest_date, e)
+                await session.rollback()
+                logger.warning("Daily unavailable for %s (%s)", digest_date, type(e).__name__)
             entry = await get_daily(session, entry_date=digest_date)
     if not entry:
         raise HTTPException(status_code=404, detail="No daily entry for this date")
-    return await _daily_payload(session, entry)
+    return await _daily_payload(session, entry, language)
 
 
 @router.get("/map")
@@ -142,12 +124,14 @@ async def api_map(
 
 
 @router.get("/map/node/{node_id}")
-async def api_map_node(node_id: str, session: AsyncSession = Depends(get_session)) -> Dict[str, Any]:
+async def api_map_node(
+    node_id: str, language: Language = "en", session: AsyncSession = Depends(get_session)
+) -> Dict[str, Any]:
     try:
         uid = uuid.UUID(node_id)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid id")
-    node = await get_node(session, uid)
+    node = await get_node(session, uid, language)
     if not node:
         raise HTTPException(status_code=404, detail="Not found")
     return node

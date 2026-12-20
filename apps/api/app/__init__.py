@@ -1,1 +1,1 @@
-# Gospel Resonance API
+# Gospel Lens API

@@ -5,14 +5,14 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        serif: ["'Cormorant Garamond'", "Georgia", "Cambria", "Times New Roman", "serif"],
-        sans: ["system-ui", "Segoe UI", "sans-serif"],
+        serif: ["'Newsreader Variable'", "Georgia", "Cambria", "Times New Roman", "serif"],
+        sans: ["'DM Sans Variable'", "system-ui", "Segoe UI", "sans-serif"],
       },
       colors: {
-        ink: "#1a1a1a",
-        paper: "#faf8f5",
-        muted: "#5c5c5c",
-        accent: "#3d4f3f",
+        ink: "#213c35",
+        paper: "#fbf9f2",
+        muted: "#59665f",
+        accent: "#205444",
       },
     },
   },

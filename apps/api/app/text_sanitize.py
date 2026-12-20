@@ -32,6 +32,8 @@ def normalize_punctuation_spacing(s: str) -> str:
     s = re.sub(r"\s+\?", "?", s)
     s = re.sub(r"\s+:", ":", s)
     s = re.sub(r"\s+;", ";", s)
+    s = re.sub(r"([“‘(])\s+", r"\1", s)
+    s = re.sub(r"\s+([”’)])", r"\1", s)
     # comma/period often want one space after
     s = re.sub(r",([^\s\d])", r", \1", s)
     return s

@@ -1,48 +1,17 @@
 from __future__ import annotations
 
-import orjson
 import uuid
-from typing import Any, Dict, List, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..embeddings import embed_text
-from ..models import SourceText, UserSessionAsk
-from ..openrouter_client import OpenRouterClient
-from ..prompts_contracts import AskLLMOutput, parse_uuid_list, validate_ids_in_pool
-from ..prompts_messages import ASK_SYSTEM, build_ask_user_message
-from ..retrieval import get_texts_by_ids, search_by_embedding
+from ..models import UserSessionAsk
+from ..openrouter_client import generate_notes
+from ..prompts_contracts import AskLLMOutput, Language
+from ..prompts_messages import ASK_SYSTEM
+from ..readings import candidates, reading
+from ..retrieval import search_by_embedding
 from ..settings import settings
-
-
-def _safe_json(s: str) -> Dict[str, Any]:
-    s = s.strip()
-    try:
-        return orjson.loads(s)
-    except Exception:
-        start, end = s.find("{"), s.rfind("}")
-        if start != -1 and end > -1 and end > start:
-            return orjson.loads(s[start : end + 1])
-        raise
-
-
-def _candidate_payload(rows: List[SourceText], max_chars: int = 900) -> List[Dict[str, Any]]:
-    out = []
-    for r in rows:
-        txt = r.text.strip()
-        if len(txt) > max_chars:
-            txt = txt[:max_chars].rsplit(" ", 1)[0] + "…"
-        out.append(
-            {
-                "id": str(r.id),
-                "ref_label": r.ref_label,
-                "book": r.book,
-                "chunk_type": r.chunk_type,
-                "theme_tags": r.theme_tags or [],
-                "text": txt,
-            }
-        )
-    return out
 
 
 async def run_ask(
@@ -50,124 +19,80 @@ async def run_ask(
     *,
     text: str,
     save_prompt: bool,
-) -> Dict[str, Any]:
-    if len(text) > settings.ask_max_input_chars:
-        raise ValueError("Input too long")
+    language: Language = "en",
+) -> dict:
+    if not text.strip() or len(text) > settings.ask_max_input_chars:
+        raise ValueError("Invalid input length")
 
     q_emb = await embed_text(text)
-
+    search = dict(
+        query_embedding=q_emb,
+        embedding_model=settings.openrouter_embed_model,
+        embedding_dim=settings.openrouter_embed_dimensions,
+        embedding_version=settings.embedding_version,
+    )
     canonical = await search_by_embedding(
-        session,
-        query_embedding=q_emb,
-        tradition="canonical",
-        chunk_types=("passage",),
-        top_k=settings.ask_canonical_candidates,
-        embedding_model=settings.openrouter_embed_model,
-        embedding_dim=settings.openrouter_embed_dimensions,
-        embedding_version=settings.embedding_version,
+        session, tradition="canonical", chunk_types=("passage",), top_k=settings.ask_canonical_candidates, **search
     )
-    thomas = await search_by_embedding(
-        session,
-        query_embedding=q_emb,
-        tradition="thomas",
-        chunk_types=("saying",),
-        top_k=settings.ask_thomas_candidates,
-        embedding_model=settings.openrouter_embed_model,
-        embedding_dim=settings.openrouter_embed_dimensions,
-        embedding_version=settings.embedding_version,
-    )
-    if not canonical:
+    if len(canonical) < 2:
         canonical = await search_by_embedding(
-            session,
-            query_embedding=q_emb,
-            tradition="canonical",
-            chunk_types=None,
-            top_k=settings.ask_canonical_candidates,
-            embedding_model=settings.openrouter_embed_model,
-            embedding_dim=settings.openrouter_embed_dimensions,
-            embedding_version=settings.embedding_version,
+            session, tradition="canonical", top_k=settings.ask_canonical_candidates, **search
         )
+    thomas = await search_by_embedding(
+        session, tradition="thomas", chunk_types=("saying",), top_k=settings.ask_thomas_candidates, **search
+    )
+    if len(canonical) < 2 or not thomas:
+        raise RuntimeError("Insufficient reading candidates")
 
-    canon_payload = _candidate_payload(canonical)
-    thom_payload = _candidate_payload(thomas)
-    pool = {c["id"] for c in canon_payload} | {c["id"] for c in thom_payload}
+    payload = {
+        "reader": text,
+        "language": language,
+        "canonical": candidates(canonical),
+        "thomas": candidates(thomas),
+    }
+    out, model = await generate_notes(ASK_SYSTEM, payload, AskLLMOutput)
+    gospel_rows = {str(r.id): r for r in canonical}
+    thomas_rows = {str(r.id): r for r in thomas}
+    out.check_sources(set(gospel_rows), set(thomas_rows))
 
-    messages = [
-        {"role": "system", "content": ASK_SYSTEM},
-        {"role": "user", "content": build_ask_user_message(text, canon_payload, thom_payload)},
-    ]
-
-    async with OpenRouterClient() as orc:
-        resp = await orc.chat(
-            model=settings.openrouter_chat_model,
-            messages=messages,
-            max_tokens=1200,
-            temperature=0.35,
-        )
-    raw = resp["choices"][0]["message"]["content"]
-    data = _safe_json(raw)
-    out = AskLLMOutput.model_validate(data)
-
-    validate_ids_in_pool(out.selected_canonical_ids, pool)
-    validate_ids_in_pool([out.selected_thomas_id], pool)
-
-    canon_ids = parse_uuid_list(out.selected_canonical_ids)
-    thomas_id = uuid.UUID(out.selected_thomas_id)
-    rows = await get_texts_by_ids(session, canon_ids + [thomas_id])
-
-    # Persist session
+    notes = out.sv if language == "sv" else out.en
+    relations = [r.model_dump() for r in out.relations]
     sess = UserSessionAsk(
         input_text=text if save_prompt else None,
         store_prompt_text=save_prompt,
         input_embedding_model=settings.openrouter_embed_model,
         input_embedding_dim=settings.openrouter_embed_dimensions,
-        input_embedding=q_emb,
-        selected_canonical_ids=[str(x) for x in out.selected_canonical_ids],
-        selected_thomas_id=thomas_id,
-        theme_labels=out.theme_labels,
-        interpretation_text=out.interpretation_text,
-        plain_reading_text=out.plain_reading_text,
-        deeper_reading_text=out.deeper_reading_text,
-        why_matched_text=out.why_matched_text,
-        tension_text=out.tension_text,
-        reflection_questions=[str(x) for x in out.reflection_questions],
-        relations=[r.model_dump() for r in out.relations],
+        input_embedding=q_emb if save_prompt else None,
+        selected_canonical_ids=out.selected_canonical_ids,
+        selected_thomas_id=uuid.UUID(out.selected_thomas_id),
+        theme_labels=notes.theme_labels,
+        interpretation_text=notes.interpretation_text,
+        plain_reading_text=notes.plain_reading_text,
+        deeper_reading_text=notes.deeper_reading_text,
+        why_matched_text=notes.why_matched_text,
+        tension_text=notes.tension_text,
+        reflection_questions=notes.reflection_questions,
+        relations=relations,
         is_saved=False,
     )
     session.add(sess)
     await session.commit()
-    await session.refresh(sess)
 
-    by_id = {r.id: r for r in rows}
+    def edition(lang: Language) -> dict:
+        return {
+            "language": lang,
+            "canonical": [reading(gospel_rows[i], lang) for i in out.selected_canonical_ids],
+            "thomas": reading(thomas_rows[out.selected_thomas_id], lang),
+            **(out.sv if lang == "sv" else out.en).public_fields(),
+            "generation_model": model,
+            "generation_prompt_version": settings.prompt_version,
+        }
+
+    # Keep the existing top-level response for clients that only use English.
     return {
         "session_id": str(sess.id),
-        "canonical": [
-            {
-                "id": str(r.id),
-                "ref_label": r.ref_label,
-                "tradition": "canonical",
-                "book": r.book,
-                "primary_text": r.text,
-                "theme_tags": r.theme_tags or [],
-            }
-            for r in [by_id[i] for i in canon_ids if i in by_id]
-        ],
-        "thomas": {
-            "id": str(by_id[thomas_id].id),
-            "ref_label": by_id[thomas_id].ref_label,
-            "tradition": "thomas",
-            "primary_text": by_id[thomas_id].text,
-            "noncanonical_label": "Primary Text — Gospel of Thomas (noncanonical)",
-            "theme_tags": by_id[thomas_id].theme_tags or [],
-        },
-        "relations": [r.model_dump() for r in out.relations],
-        "theme_labels": out.theme_labels,
-        "interpretation_ai_assisted": out.interpretation_text,
-        "plain_reading_ai_assisted": out.plain_reading_text,
-        "deeper_reading_ai_assisted": out.deeper_reading_text,
-        "why_matched_ai_assisted": out.why_matched_text,
-        "tension_ai_assisted": out.tension_text,
-        "reflection_questions_ai_assisted": [str(x) for x in out.reflection_questions],
-        "confidence_notes": out.confidence_notes,
-        "generation_model": resp.get("model"),
+        **edition(language),
+        "alternate": edition("sv" if language == "en" else "en"),
+        "relations": relations,
+        "confidence_notes": None,
     }

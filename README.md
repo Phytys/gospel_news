@@ -1,6 +1,31 @@
-# Gospel Resonance MVP
+# Gospel Lens MVP
 
 Quiet, text-first resonance between your inner life, the canonical Gospels (WEB), and the Gospel of Thomas (Mattison translation). **Not a news app.**
+
+# Gospel Lens
+
+Reflect on everyday choices through passages from the four Gospels and a saying from the noncanonical Gospel of Thomas. Read in English or Swedish. Published sources and AI-assisted notes appear separately.
+
+See [the product review and model comparison plan](docs/GOSPEL_LENS_REVIEW.md) for the reasoning behind the reading experience.
+
+## Upgrading an existing installation
+
+- Set `OPENROUTER_CHAT_MODEL=openai/gpt-5.4-mini`, `PROMPT_VERSION=v4` and `OPENROUTER_APP_TITLE=Gospel Lens` in the deployment environment. Existing environment values override the code defaults. Choose a model supporting strict JSON schema. The embedding model and vector dimensions stay the same.
+- Rebuild the API, worker and web together. Schema initialization adds `daily_supplements` for bilingual notes. It leaves published daily entries and embeddings in place. Opening a legacy daily in Swedish may make a one-time paid translation request for its commentary.
+- Check stored Thomas sayings with `docker compose exec api python -m app.check_thomas`. This read-only audit compares the active rows to the publisher. Review discrepancies and affected archives before making a migration. **Do not run the initial ingest against an existing installation to enable Swedish.** It attempts to remove the source rows, and existing daily foreign keys can prevent it.
+- Svenska 1917 is bundled as a read-only verse index keyed by the selected database references. No new embedding pass is needed. Sources and fallback behavior are documented in [the review](docs/GOSPEL_LENS_REVIEW.md#source-integrity).
+
+## Checks
+
+From the repository root, install the API requirements in a Python 3.12 virtual environment. The unit tests use no provider key or live database.
+
+```bash
+python -m pip install -r apps/api/requirements.txt
+PYTHONPATH=apps/api python -m unittest discover -s tests/unit -v
+cd apps/web
+npm install
+npm run build
+```
 
 ## Stack
 
@@ -22,7 +47,7 @@ If your machine only has Compose v1, use a hyphen: `docker-compose up -d --build
 
 **Full deploy steps (local + VPS, Postgres alignment, troubleshooting):** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-Bootstrap data (inside API container):
+Bootstrap a **new, empty database** inside the API container.
 
 ```bash
 # 1) Required once: texts + embeddings (Ask, Daily, Map all need this).

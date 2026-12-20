@@ -9,7 +9,7 @@ import uuid
 import zipfile
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from bs4 import BeautifulSoup
 from sqlalchemy import delete, select
@@ -20,8 +20,8 @@ from .models import SourceText, TextEmbedding
 from .settings import settings
 from .text_sanitize import strip_stray_usfm_asterisks
 
-WEB_USFM_ZIP_URL = "https://eBible.org/Scriptures/eng-web_usfm.zip"
-THOMAS_URL = "https://www.gospels.net/thomas"
+WEB_USFM_ZIP_URL = "https://ebible.org/Scriptures/eng-web_usfm.zip"
+THOMAS_URL = "https://www.luminescence-llc.net/gospels/thomas"
 BOOK_MAP = {"MAT": "Matthew", "MRK": "Mark", "LUK": "Luke", "JHN": "John"}
 SOURCE_WEB = "World English Bible"
 SOURCE_THOMAS = "Mark M. Mattison (Gospel of Thomas, noncanonical source text)"
@@ -140,7 +140,7 @@ def chunk_passages(book: str, verses: List[Verse], chunk_size: int = 5) -> List[
 
 
 def download_bytes(url: str) -> bytes:
-    with urlopen(url) as resp:
+    with urlopen(Request(url, headers={"User-Agent": "GospelLens/1.0"}), timeout=45) as resp:
         return resp.read()
 
 
@@ -187,19 +187,28 @@ def load_web_gospels() -> List[Tuple[str, str, str, Dict[str, Any], str]]:
 
 def load_thomas_sayings() -> List[Tuple[str, str, str, Dict[str, Any], str]]:
     html = download_bytes(THOMAS_URL).decode("utf-8", errors="ignore")
-    soup = BeautifulSoup(html, "html.parser")
-    text = soup.get_text("\n")
-    text = re.sub(r"\r", "", text)
-    pattern = re.compile(r"^Saying\s+(\d+):\s*(.+?)\n\s*\n(.+?)(?=\nSaying\s+\d+:|\Z)", re.MULTILINE | re.DOTALL)
-    rows: List[Tuple[str, str, str, Dict[str, Any], str]] = []
-    for m in pattern.finditer(text):
-        num = int(m.group(1))
-        title = m.group(2).strip()
-        body = m.group(3).strip()
-        body = re.sub(r"\s+", " ", body).strip()
-        ref = f"Thomas {num}"
-        meta = {"saying_number": num, "title": title, "source_url": THOMAS_URL}
-        rows.append(("Thomas", ref, body, meta, "saying"))
+    return parse_thomas_sayings(html)
+
+
+def parse_thomas_sayings(html: str) -> List[Tuple[str, str, str, Dict[str, Any], str]]:
+    """Read from each numbered heading up to the next, excluding the colophon and notes."""
+    text = BeautifulSoup(html, "html.parser").get_text("\n").replace("\r", "")
+    colophon = re.search(r"(?m)^The Gospel\s+According to Thomas\s*$", text)
+    if not colophon:
+        raise ValueError("Missing end marker for the Gospel of Thomas")
+    text = text[:colophon.start()]
+    headings = list(re.finditer(r"(?m)^Saying[ \t]+(\d+):[ \t]*([^\n]+)$", text))
+    if [int(m[1]) for m in headings] != list(range(1, 115)):
+        raise ValueError("Expected 114 consecutively numbered sayings of Thomas")
+
+    rows = []
+    for number, heading in enumerate(headings, start=1):
+        end = headings[number].start() if number < len(headings) else len(text)
+        body = " ".join(text[heading.end():end].split())
+        if not body:
+            raise ValueError(f"Missing body of Thomas {number}")
+        meta = {"saying_number": number, "title": heading[2].strip(), "source_url": THOMAS_URL}
+        rows.append(("Thomas", f"Thomas {number}", body, meta, "saying"))
     return rows
 
 
@@ -211,6 +220,8 @@ async def run_ingest(*, clear_existing: bool = True) -> int:
     await init_db_schema()
     canonical_rows = load_web_gospels()
     thomas_rows = load_thomas_sayings()
+    if {r[0] for r in canonical_rows} != set(BOOK_MAP.values()):
+        raise RuntimeError("Missing Gospel book. Check the WEB download before ingesting.")
 
     async with AsyncSessionLocal() as session:
         if clear_existing:

@@ -11,10 +11,10 @@ import argparse
 import asyncio
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from .db import AsyncSessionLocal
-from .models import DailyEntry
+from .models import DailyEntry, DailySupplement
 
 DEFAULT_DATE = date(2026, 3, 26)
 
@@ -63,6 +63,7 @@ async def run_patch(target: date) -> None:
             )
         for key, val in PATCH.items():
             setattr(row, key, val)
+        await session.execute(delete(DailySupplement).where(DailySupplement.daily_entry_id == row.id))
         await session.commit()
         print(f"Updated daily_fields for {target}")
 

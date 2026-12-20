@@ -1,5 +1,9 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
+import { getNode } from "@/lib/api";
+import { copy, localRef, type Language } from "@/lib/copy";
+import { ReadingCard } from "./ReadingCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export type MapPoint = {
@@ -34,7 +38,8 @@ const PAD = 20;
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 12;
 
-export function MapExplorer({ points }: { points: MapPoint[] }) {
+export function MapExplorer({ points, lang }: { points: MapPoint[]; lang: Language }) {
+  const t = copy[lang];
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [zoom, setZoom] = useState(1);
@@ -51,6 +56,12 @@ export function MapExplorer({ points }: { points: MapPoint[] }) {
   });
 
   const [selected, setSelected] = useState<MapPoint | null>(null);
+  const node = useQuery({
+    queryKey: ["map-node", selected?.id, lang],
+    queryFn: () => getNode(selected!.id, lang),
+    enabled: Boolean(selected),
+    retry: false,
+  });
   const [hover, setHover] = useState<MapPoint | null>(null);
   const [tipPos, setTipPos] = useState({ x: 0, y: 0 });
   const [filter, setFilter] = useState<string | null>(null);
@@ -77,16 +88,26 @@ export function MapExplorer({ points }: { points: MapPoint[] }) {
     return { sx, sy };
   }, [points]);
 
-  const filteredPoints = useMemo(() => {
-    if (!filter) return points;
-    return points.map((p) => ({ ...p, _dimmed: p.book !== filter }));
-  }, [points, filter]);
+  const options = useMemo(() => {
+    const collator = new Intl.Collator(lang, { numeric: true });
+    const sorted = points
+      .filter((p) => !filter || p.book === filter || p.id === selected?.id)
+      .sort((a, b) => collator.compare(a.ref_label ?? "", b.ref_label ?? ""));
+    return sorted.map((p) =>
+      <option key={p.id} value={p.id}>{localRef(p.ref_label ?? "", lang)}</option>);
+  }, [points, lang, filter, selected?.id]);
 
-  const onWheel = useCallback((e: React.WheelEvent<SVGSVGElement>) => {
-    e.preventDefault();
-    const factor = e.deltaY > 0 ? 0.9 : 1.11;
-    setZoom((z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z * factor)));
-  }, []);
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    function onWheel(e: WheelEvent) {
+      e.preventDefault();
+      const factor = e.deltaY > 0 ? 0.9 : 1.11;
+      setZoom((z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z * factor)));
+    }
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, [layout]);
 
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (e.pointerType === "touch") return;
@@ -131,7 +152,6 @@ export function MapExplorer({ points }: { points: MapPoint[] }) {
   }, [zoom]);
 
   const onTouchMove = useCallback((e: React.TouchEvent<SVGSVGElement>) => {
-    e.preventDefault();
     if (pinchRef.current.active && e.touches.length === 2) {
       const dx = e.touches[0].clientX - e.touches[1].clientX;
       const dy = e.touches[0].clientY - e.touches[1].clientY;
@@ -176,7 +196,7 @@ export function MapExplorer({ points }: { points: MapPoint[] }) {
   if (!layout) {
     return (
       <p className="p-8 text-sm text-muted text-center leading-relaxed">
-        No map data yet. An admin needs to run the UMAP rebuild once (see README).
+        {t.mapEmpty}
       </p>
     );
   }
@@ -187,7 +207,7 @@ export function MapExplorer({ points }: { points: MapPoint[] }) {
   const thomasDotRadius = isMobile ? 5.5 : 3.5;
 
   return (
-    <div ref={wrapRef} className="space-y-3">
+    <div className="space-y-3">
       {/* Legend + controls */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-xs">
@@ -197,15 +217,16 @@ export function MapExplorer({ points }: { points: MapPoint[] }) {
               <button
                 key={b}
                 type="button"
+                aria-pressed={filter === b}
                 onClick={() => setFilter((f) => (f === b ? null : b))}
-                className="flex items-center gap-1.5 py-0.5 transition-opacity"
+                className="flex items-center gap-1.5 min-h-10 transition-opacity"
                 style={{ opacity: active ? 1 : 0.35 }}
               >
                 <span
                   className="inline-block w-3 h-3 rounded-full"
                   style={{ background: BOOK_COLORS[b].fill }}
                 />
-                <span className="text-muted">{b}</span>
+                <span className="text-muted">{localRef(b, lang)}</span>
               </button>
             );
           })}
@@ -220,17 +241,16 @@ export function MapExplorer({ points }: { points: MapPoint[] }) {
       </div>
 
       {/* SVG galaxy */}
-      <div className="relative">
+      <div className="relative" ref={wrapRef}>
         <svg
           ref={svgRef}
           viewBox={`0 0 ${W} ${H}`}
           className="w-full select-none cursor-grab active:cursor-grabbing rounded-lg border border-ink/5"
           style={{
             background: "radial-gradient(ellipse at center, #1a1f2e 0%, #0d1017 100%)",
-            height: "min(65vh, 520px)",
+            height: "min(65vh, 62vw, 520px)",
             touchAction: "none",
           }}
-          onWheel={onWheel}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -239,7 +259,7 @@ export function MapExplorer({ points }: { points: MapPoint[] }) {
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
           role="img"
-          aria-label="Galaxy map of Gospel passages and Thomas sayings"
+          aria-label={t.mapLabel}
         >
           <defs>
             {books.map((b) => (
@@ -251,12 +271,12 @@ export function MapExplorer({ points }: { points: MapPoint[] }) {
           </defs>
 
           <g transform={`translate(${pan.x + W / 2} ${pan.y + H / 2}) scale(${zoom}) translate(${-W / 2} ${-H / 2})`}>
-            {(filteredPoints as (MapPoint & { _dimmed?: boolean })[]).map((p) => {
+            {points.map((p) => {
               const cx = sx(p.x);
               const cy = H - sy(p.y);
               const isT = p.tradition === "thomas";
               const c = bookColor(p.book);
-              const dimmed = (p as { _dimmed?: boolean })._dimmed;
+              const dimmed = filter && filter !== p.book;
               const isSelected = selected?.id === p.id;
               const r = isT ? thomasDotRadius : dotRadius;
 
@@ -298,43 +318,29 @@ export function MapExplorer({ points }: { points: MapPoint[] }) {
               top: Math.min(tipPos.y + 12, (wrapRef.current?.clientHeight ?? 400) - 80),
             }}
           >
-            <p className="font-mono text-[11px] text-white/70">{hover.ref_label}</p>
+            <p className="font-mono text-[11px] text-white/70">{localRef(hover.ref_label ?? "", lang)}</p>
             <p className="mt-0.5 text-[10px]" style={{ color: bookColor(hover.book).fill }}>
-              {hover.book} · {hover.chunk_type}
+              {hover.book === "Thomas" ? t.thomas : localRef(hover.book ?? "", lang)}
             </p>
           </div>
         )}
 
-        <p className="text-[11px] text-muted/50 mt-1 text-center">
-          {isMobile ? "Pinch to zoom · drag to pan · tap a dot to read" : "Scroll to zoom · drag to pan · click a dot to read"}
+        <p className="text-xs text-muted mt-2 text-center">
+          {isMobile ? t.touch : t.zoom}
         </p>
       </div>
 
-      {/* Selected passage reading panel */}
+      <select className="w-full rounded-lg border border-ink/20 bg-white/70 p-3" aria-label={t.select}
+        value={selected?.id ?? ""} onChange={(e) => setSelected(points.find((p) => p.id === e.target.value) ?? null)}>
+        <option value="">{t.select}</option>
+        {options}
+      </select>
       {selected && (
-        <div className="rounded border border-ink/10 bg-white/60 p-4 sm:p-5 space-y-2">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs uppercase tracking-widest text-muted">
-                {selected.tradition === "thomas" ? "Gospel of Thomas (noncanonical)" : selected.book}
-              </p>
-              <p className="text-sm text-muted mt-0.5">{selected.ref_label}</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSelected(null)}
-              className="text-muted hover:text-ink text-lg leading-none shrink-0 p-1 -m-1"
-              aria-label="Close"
-            >
-              &times;
-            </button>
-          </div>
-          <p className="font-serif leading-relaxed text-ink text-[15px] sm:text-base">{selected.preview}</p>
-          <p className="text-xs text-muted">
-            {selected.tradition === "canonical"
-              ? "Published Bible translation \u2014 not written by AI."
-              : "Published translation \u2014 not written by AI."}
-          </p>
+        <div className="relative" aria-live="polite">
+          <button onClick={() => setSelected(null)} className="absolute right-0 top-0 p-2 text-xl" aria-label={t.close}>&times;</button>
+          {node.isLoading && <p>{t.loading}</p>}
+          {node.isError && <button className="text-link" onClick={() => node.refetch()}>{t.retry}</button>}
+          {node.data && <ReadingCard lang={lang} passage={node.data} />}
         </div>
       )}
     </div>

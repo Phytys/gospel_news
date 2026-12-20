@@ -26,6 +26,8 @@ async def init_db_schema() -> None:
     from .models import Base  # noqa: WPS433
 
     async with engine.begin() as conn:
+        # Multiple API processes and the scheduler initialise the same schema.
+        await conn.execute(text("SELECT pg_advisory_xact_lock(75610, 0)"))
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pgcrypto"))
         await conn.run_sync(Base.metadata.create_all)

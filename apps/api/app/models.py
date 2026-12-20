@@ -121,6 +121,20 @@ class DailyEntry(Base):
     )
 
 
+class DailySupplement(Base):
+    """Additive side table so existing daily_entries need no destructive migration."""
+
+    __tablename__ = "daily_supplements"
+
+    daily_entry_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("daily_entries.id", ondelete="CASCADE"), primary_key=True
+    )
+    practical_step_en: Mapped[Optional[str]] = mapped_column(Text)
+    notes_sv: Mapped[dict] = mapped_column(JSONB)
+    generation_model: Mapped[str] = mapped_column(String(128))
+    generation_prompt_version: Mapped[str] = mapped_column(String(64))
+
+
 class User(Base):
     __tablename__ = "users"
 

@@ -1,8 +1,8 @@
-# Deploying Gospel Resonance as a Subdomain on resonancehub.app
+# Deploying Gospel Lens as a Subdomain on resonancehub.app
 
 > **Repo layout:** Deploy from the repository root using `docker-compose.yml` (services: `db`, `api`, `worker`, `web`). Code lives under `apps/api`, `apps/web`, `apps/worker`. Set `POSTGRES_DB` / `DATABASE_URL` in `.env` so they agree (see `.env.example`).
 
-**Purpose:** Deploy Gospel Resonance (FastAPI + Postgres + worker + Next.js) as a subdomain on your VPS.
+**Purpose:** Deploy Gospel Lens (FastAPI + Postgres + worker + Next.js) as a subdomain on your VPS.
 
 **Difference from static apps:** This is a **full-stack app** (Docker, Postgres, API + Next.js). It does not use the `rsync dist/` pattern alone. Compose runs the stack; **nginx** terminates TLS and splits traffic: **`/` → web (3000)**, **`/api/` → API (8000)**. Details: **[DEPLOYMENT.md](DEPLOYMENT.md)**.
 
@@ -183,7 +183,7 @@ sudo systemctl reload nginx
 
 ## 7. Summary (ops / agent handoff)
 
-**Gospel Resonance subdomain**
+**Gospel Lens subdomain**
 
 - **Server:** your VPS (IP from DNS)
 - **SSH:** your user + key; `App path:` `/opt/gospellens` (or your choice)

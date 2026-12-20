@@ -1,4 +1,4 @@
-# Gospel Resonance — Deployment Guide
+# Gospel Lens — Deployment Guide
 
 ## How to deploy (step by step)
 

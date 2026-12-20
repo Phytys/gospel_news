@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     app_env: str = Field(default="dev", alias="APP_ENV")
-    app_name: str = Field(default="Gospel Resonance", alias="APP_NAME")
+    app_name: str = Field(default="Gospel Lens", alias="APP_NAME")
     admin_token: str = Field(default="change_me", alias="ADMIN_TOKEN")
     api_v1_prefix: str = "/api/v1"
 
@@ -23,12 +23,12 @@ class Settings(BaseSettings):
     openrouter_base_url: str = Field(default="https://openrouter.ai/api/v1", alias="OPENROUTER_BASE_URL")
     openrouter_site_url: Optional[str] = Field(default=None, alias="OPENROUTER_SITE_URL")
     openrouter_app_title: Optional[str] = Field(default=None, alias="OPENROUTER_APP_TITLE")
-    openrouter_chat_model: str = Field(default="x-ai/grok-4.1-fast", alias="OPENROUTER_CHAT_MODEL")
+    openrouter_chat_model: str = Field(default="openai/gpt-5.4-mini", alias="OPENROUTER_CHAT_MODEL")
     openrouter_embed_model: str = Field(default="openai/text-embedding-3-large", alias="OPENROUTER_EMBED_MODEL")
     openrouter_embed_dimensions: int = Field(default=1536, alias="OPENROUTER_EMBED_DIMENSIONS")
 
     embedding_version: str = Field(default="v1", alias="EMBEDDING_VERSION")
-    prompt_version: str = Field(default="v3", alias="PROMPT_VERSION")
+    prompt_version: str = Field(default="v4", alias="PROMPT_VERSION")
 
     ask_max_input_chars: int = Field(default=4000, alias="ASK_MAX_INPUT_CHARS")
     ask_canonical_candidates: int = Field(default=12, alias="ASK_CANONICAL_CANDIDATES")

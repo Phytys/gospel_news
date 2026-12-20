@@ -1,4 +1,4 @@
-"""Scheduled daily generation for Gospel Resonance."""
+"""Scheduled daily generation for Gospel Lens."""
 
 from __future__ import annotations
 

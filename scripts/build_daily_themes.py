@@ -53,7 +53,7 @@ discipline distance dream duty ease emptiness endurance envy eternity expectatio
 fasting fatigue fidelity finitude fire flow focus friendship fruitfulness gift glory grace
 gratitude growth guilt habit healing heart heaven habit holiness honesty honor hunger
 idolatry imagination impatience inclusion inheritance innocence integrity intention lament
-law leadership learning letting go longing loss love loyalty lying margin marriage mind
+law leadership learning letting_go meaning longing loss love loyalty lying margin marriage mind
 mission money morning mystery naming nature neighbor night obedience offering openness pain
 peacemaking persecution persistence place play pleasure praise prophecy protection purpose
 question quiet rage readiness rebellion reconciliation redemption regret release remembrance
@@ -91,7 +91,7 @@ hearing seeing blindness insight confusion wisdom folly knowledge ignorance lear
 unlearning doubt certainty risk safety courage fear peace conflict resolution anger
 forgiveness bitterness sweetness hardness softness strength weakness powerlessness authority
 humiliation exaltation lowliness greatness smallness breadth narrowness wide path strait
-gate stumbling block cornerstone foundation rock sand storm shelter refuge fortress tower
+gate stumbling_block second_chances cornerstone foundation rock sand storm shelter refuge fortress tower
 city wilderness garden desert river flood dryness rain cloud sunshine eclipse dawn dusk
 noon midnight hour moment season time eternity patience impatience waiting hastening delay
 """.split()
@@ -105,7 +105,7 @@ def main() -> None:
             continue
         seen.add(k)
         # preserve original casing from first occurrence
-        themes.append(t.strip())
+        themes.append(t.strip().replace("_", " "))
         if len(themes) >= 366:
             break
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy Gospel Resonance to a VPS by rsync + remote Docker Compose (no git on server).
+# Deploy Gospel Lens to a VPS by rsync + remote Docker Compose (no git on server).
 #
 # Usage (from repo root):
 #   export VPS_HOST=root@YOUR_SERVER_IP

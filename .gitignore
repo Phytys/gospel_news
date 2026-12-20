@@ -112,3 +112,8 @@ dmypy.json
 docker-compose.override.yml
 docker-compose.override.yaml
 .docker/
+
+# Next.js
+node_modules/
+.next/
+*.tsbuildinfo

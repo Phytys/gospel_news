@@ -8,6 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..embeddings import embed_text
 from ..models import MapPoint, SourceText
+from ..prompts_contracts import Language
+from ..readings import reading
 from ..retrieval import search_by_embedding
 from ..settings import settings
 
@@ -40,7 +42,7 @@ async def list_map_points(session: AsyncSession, tradition: Optional[str] = None
     return out
 
 
-async def get_node(session: AsyncSession, node_id: uuid.UUID) -> Optional[Dict[str, Any]]:
+async def get_node(session: AsyncSession, node_id: uuid.UUID, language: Language = "en") -> Optional[Dict[str, Any]]:
     res = await session.execute(select(SourceText).where(SourceText.id == node_id))
     st = res.scalars().first()
     if not st:
@@ -50,13 +52,9 @@ async def get_node(session: AsyncSession, node_id: uuid.UUID) -> Optional[Dict[s
     )
     mp = mp_res.scalars().first()
     return {
-        "id": str(st.id),
-        "ref_label": st.ref_label,
-        "tradition": st.tradition,
+        **reading(st, language),
         "chunk_type": st.chunk_type,
         "title": st.title,
-        "primary_text": st.text,
-        "theme_tags": st.theme_tags or [],
         "map": {
             "x": float(mp.x),
             "y": float(mp.y),
