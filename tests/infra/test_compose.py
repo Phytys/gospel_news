@@ -2,6 +2,7 @@
 import copy
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -29,14 +30,15 @@ FIXTURE = {
 }
 
 
-def render(**overrides):
+def render(*, source="docker-compose.yml", project="fixture", **overrides):
     env = {k: os.environ[k] for k in ("PATH", "HOME", "DOCKER_CONFIG") if k in os.environ}
     env.update(FIXTURE)
     env.update(overrides)
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "compose.yaml"
-        path.write_bytes((ROOT / "docker-compose.yml").read_bytes())
-        cmd = ["docker", "--host=unix:///var/run/docker.sock", "compose", "--project-name", "fixture",
+        path.write_bytes((ROOT / source).read_bytes())
+        cmd = ["docker", "--host=unix:///var/run/docker.sock", "compose",
+               *(["--project-name", project] if project else []),
                "--env-file", os.devnull, "--file", str(path), "config", "--format", "json"]
         result = subprocess.run(cmd, check=True, capture_output=True, cwd=directory, env=env, timeout=20)
         return json.loads(result.stdout)
@@ -144,3 +146,50 @@ class ComposeTest(unittest.TestCase):
         services = render(OPENROUTER_CHAT_MODEL="test/reflect", OPENROUTER_DAILY_MODEL="test/daily")["services"]
         self.assertEqual(services["api"]["environment"]["OPENROUTER_CHAT_MODEL"], "test/reflect")
         self.assertEqual(services["worker"]["environment"]["OPENROUTER_DAILY_MODEL"], "test/daily")
+
+
+class SwitchTest(unittest.TestCase):
+    manifest = "infrastructure/gospellens114.compose.yml"
+    secrets = dict(GL114_DB_PASSWORD="bootstrap114", GL114_API_PASSWORD="reader114",
+                   GL114_WORKER_PASSWORD="scheduler114", GL114_CLIENT_HASH_KEY="a" * 64,
+                   GL114_EMBEDDING_VERSION="v1")
+
+    def test_pinned_switch_preserves_service_policies_and_ignores_legacy_settings(self):
+        actual = render(
+            source=self.manifest, project=None, **self.secrets, API_PUBLISH_PORT="8080",
+            PROVIDER_ENABLED="true", WORKER_PROVIDER_ENABLED="true", DAILY_ENABLED="true",
+            PROVIDER_DAILY_CALLS="100", PROVIDER_DAILY_CENTS="100", APP_ENV="dev",
+            OPENROUTER_CHAT_MODEL="legacy", OPENROUTER_DAILY_MODEL="legacy", PROMPT_VERSION="v3",
+        )
+        self.assertEqual(actual["name"], "gospellens114")
+        self.assertEqual(actual["volumes"], {"pgdata": {"name": "gospellens114_pgdata", "external": True}})
+        self.assertNotIn("gospellens_pgdata", json.dumps(actual))
+
+        table = (ROOT / "docs/CONTAINERS.md").read_text().split("## WSL candidate checks")[1].split("## Image scan")[0]
+        images = {name.lower(): digest for name, digest in re.findall(
+            r"\| (API|Web|Worker|Database) \| .(sha256:[a-f0-9]{64}). \|", table)}
+        self.assertEqual(len(set(images.values())), 4)
+        reference = render(
+            project="gospellens114", API_IMAGE=images["api"], WORKER_IMAGE=images["worker"],
+            WEB_IMAGE=images["web"], API_PUBLISH_PORT="8010", POSTGRES_DB="gospellens114",
+            POSTGRES_USER="gospel_bootstrap", POSTGRES_PASSWORD="bootstrap114",
+            API_DATABASE_URL="postgresql+asyncpg://gospel_api:reader114@db:5432/gospellens114",
+            WORKER_DATABASE_URL="postgresql+asyncpg://gospel_worker:scheduler114@db:5432/gospellens114",
+            CLIENT_HASH_KEY="a" * 64, TRUSTED_HOSTS="127.0.0.1,gospellens.resonancehub.app",
+            CORS_ORIGINS="https://gospellens.resonancehub.app",
+            API_OPENROUTER_API_KEY="", WORKER_OPENROUTER_API_KEY="",
+        )
+        reference["services"]["db"]["image"] = images["database"]
+        self.assertEqual(actual["services"], reference["services"])
+        self.assertEqual(actual["networks"], reference["networks"])
+        for service in ("api", "worker"):
+            env = actual["services"][service]["environment"]
+            self.assertEqual(env["OPENROUTER_API_KEY"], "")
+            self.assertEqual(env["PROVIDER_ENABLED"], "false")
+            self.assertEqual((env["PROVIDER_DAILY_CALLS"], env["PROVIDER_DAILY_CENTS"]), ("0", "0"))
+        self.assertEqual(actual["services"]["worker"]["environment"]["DAILY_ENABLED"], "false")
+
+    def test_switch_refuses_missing_inputs_even_with_old_database_settings(self):
+        for name in self.secrets:
+            with self.subTest(name=name), self.assertRaises(subprocess.CalledProcessError):
+                render(source=self.manifest, project=None, **{**self.secrets, name: ""})

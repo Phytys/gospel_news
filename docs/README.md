@@ -1,14 +1,14 @@
 # Gospel Lens handoff
 
-**Start with the [Cursor implementation prompt](CURSOR_PROMPT.md)** on the `codex/gospel-lens-bilingual` branch of [PR #1](https://github.com/Phytys/gospel_news/pull/1). The [offline Thomas fixture](../tests/fixtures/Thomas-parser-fixture.html) is included in this repository.
+**For inventory, backup or a requested cutover**, start with [Gospel Lens on the shared VPS](CURSOR_PREFLIGHT.md). For local code changes, use the [development prompt](CURSOR_PROMPT.md) on [PR #1](https://github.com/Phytys/gospel_news/pull/1).
 
-**Release hold.** The owner chose a separate [clean candidate](CANDIDATE.md). Actual readership and retention needs are unverified. Leave the old database and volume intact. The implementation task does not authorize a merge, deployment, payment activation or VPS access.
+The [new stack](../infrastructure/gospellens114.compose.yml) uses a separate database. Preserve the existing project, original volume and encrypted backup. Keep PR #1 unmerged and generation off.
 
 ## What to read first
 
 The [bilingual comparison](CURSOR_EVALUATION.md) is complete. Reflect uses Terra and Daily uses Sol in both languages. Provider work remains disabled by default.
 
-The [verification record](VERIFICATION.md) links to the executable checks, model inputs, candidate rankings, container advisory inventory and measured backup rehearsal. Production checks require separate authorization.
+The [verification record](VERIFICATION.md) links to the executable checks, model inputs, candidate rankings, container advisory inventory and measured backup rehearsal.
 
 | Area | Work on the PR branch | Outstanding work |
 |---|---|---|
@@ -29,4 +29,4 @@ Open the HTML files from a checkout. The Markdown versions above contain the exa
 
 ## Operations
 
-Use the [Cursor task](CURSOR_PROMPT.md) for local work. The [future release checklist](DEPLOYMENT.md#future-release-checklist) requires separate owner authorization and verified host capacity. The [digest investigation](INVESTIGATION_DIGEST.md) describes an obsolete RSS pipeline.
+See the [operations guide](CURSOR_PREFLIGHT.md) and [release safeguards](DEPLOYMENT.md#future-release-checklist). The [digest investigation](INVESTIGATION_DIGEST.md) describes an obsolete RSS pipeline.

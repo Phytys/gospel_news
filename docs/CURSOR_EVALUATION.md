@@ -1,6 +1,6 @@
 # Bilingual writing comparison
 
-**Complete.** The authorized evaluation used all 16 writing requests. Do not repeat the run. The release remains on hold.
+**Complete.** The authorized evaluation used all 16 writing requests. Do not repeat the run. See the [operations guide](CURSOR_PREFLIGHT.md) for a requested switch.
 
 | Feature | Default for English and Swedish | Why it was chosen |
 |---|---|---|

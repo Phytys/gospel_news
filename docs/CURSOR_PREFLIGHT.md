@@ -1,26 +1,51 @@
-# Gospel Lens preflight in one Cursor session
+# Gospel Lens on the shared VPS
 
-Use this task on the owner's WSL workstation when the owner requests all three checks below. One request can cover the whole session. This page grants no access by itself. The [local development prompt](CURSOR_PROMPT.md) is a different task.
+Start here for operations. Follow the scope of the owner's current request. This file grants no access on its own. The [development prompt](CURSOR_PROMPT.md) and its local-only instructions apply to code development.
 
-**Leave PR #1 open. No merge, push, deployment, paid calls, changes on the VPS or requests to other apps.** No builds, installs, load tests, restarts or configuration changes on the host. Use existing access with verified host identity. Keep secrets, SSH details, monitoring, dumps and private records outside chat, Git, logs and sync folders. Continue independent checks if one is blocked.
+| Owner's request | What to do in the same session |
+|---|---|
+| Inventory | Inspect read-only, report the findings and finish. |
+| Backup | Check the inventory, then do only the requested backup and recovery test. |
+| Gospel Lens cutover | Check the inventory, stage the corrected database, switch the app, verify it and roll back on failure. One explicit request covers that whole sequence. |
 
-## 1. Check the four images on WSL
+Use the verified SSH profile from the successful backup. Keep credentials, raw configuration, private paths and reader data out of reports and Git. Reuse the existing scan, strict restore and backup records when the artifacts still match. No new evaluation, feature work, merge or provider activation.
 
-- Use a fresh checkout of the requested PR revision. Leave the existing checkout, volumes and embedding export alone. Follow the [four image IDs and commands](CONTAINERS.md#wsl-candidate-checks). Compare the Docker inputs to `4ed7a34`. Use the local socket only. Never substitute other images or start the stack.
-- Run the strict synthetic restore drill and the offline scan separately. Record effective limits, neighbor results and scanner database age. Compare exact package versions and affected files to the [advisory review](CONTAINERS.md#outstanding-advisories). Treat scan exit 2 as unresolved. Do not waive findings. Keep the matching pin and both new reports together locally. Do not overwrite evidence with a partial run.
+## Inventory
 
-## 2. Inspect the VPS read-only
+Use the previously verified SSH profile and the exact GitHub commit. Stream the [inventory](../scripts/gospel_inventory.sh) without installing anything on the VPS.
 
-- Match the running Gospel Lens project, service labels, images, networks, database, mount and volume to the operator's records. Check only the necessary fields. Never print environment values or dump a full host configuration. Confirm the [exact nginx host and upstreams](SUBDOMAIN_DEPLOYMENT.md#routing-contract), trusted proxies, IPv4/IPv6 listeners and port ownership. Flag any public database bind, wildcard route, conflict or missing isolation. Check effective cgroups, egress controls and storage quotas. Flag old model or prompt overrides by name only. Leave settings unchanged.
-- From existing monitoring, record peak and available CPU, RAM, PIDs, disk space, inodes and I/O. Include WAL, logs, retained images and overlap. A candidate alone requests 2 CPUs, 1,536 MiB and 192 PIDs. Check aggregate latency, errors, availability and restarts for Echo, SpendZEC and other neighbors. Never probe them.
-- Assess the smaller backup load separately. Before starting it, set numerical stop thresholds from existing operating limits and baseline, confirm spare resources at both ends and ensure monitoring and immediate cancellation are available. Cancel the dump on degradation or a threshold breach. Skip it if the safety margin is unknown.
-- Use the [offline comparator](HEADROOM.md) only with real matching baseline, activity and recovery observations. Missing candidate observations stay unverified. Never start a candidate to obtain them. A safe backup window alone cannot establish release capacity.
+```bash
+set -o pipefail
+git show "$REV:scripts/gospel_inventory.sh" | ssh -o StrictHostKeyChecking=yes "$VERIFIED_HOST" sh -s
+```
 
-## 3. Back up Gospel Lens once and rehearse recovery off-host
+- Check CPU, RAM, disk, inodes, OOM events and restarts. Allow for image transfer, restore, WAL and temporary overlap. The new stack is limited to 2 CPUs, 1,536 MiB and 192 PIDs. Use current readings and available monitoring. An export is optional.
+- Match the original project, containers, images, networks, database mount and restart policies to the prior record. Check port owners and nginx routing for `gospellens.resonancehub.app`. Expect loopback web 3000 and API 8010 with the correct Host header and API path. Check for name collisions. Avoid printing full configurations.
+- Observe aggregate metrics only for neighbors. No requests to sibling sites or access to their containers. Keep all other apps, nginx, DNS, firewall and Docker daemon unchanged.
 
-1. Confirm a dedicated Gospel Lens database and unambiguous ownership. Check PostgreSQL and extension versions, roles, permissions and aggregate data scope. Stop this step on shared resources, unexpected private data or uncertain retention. Verify the owner's private encrypted destination and decryption access using harmless test data first.
-2. Stream one consistent, single-database [pg_dump](https://www.postgresql.org/docs/16/app-pgdump.html) custom archive over verified SSH directly into authenticated encryption on WSL. Use a short lock wait, bounded runtime, one stream, `umask 077`, `pipefail` and a fresh destination. Use a short-lived read-only exported snapshot for matching aggregate checks and the dump. Check every exit code and hash the completed ciphertext. No remote staging, cluster dump, live volume copy or plaintext dump. Never replace an existing backup or count a partial one as valid.
-3. Verify the hash, decrypt in a pipe and [restore](https://www.postgresql.org/docs/16/app-pgrestore.html) with exit-on-error into a fresh isolated database on encrypted storage off-host. Disable networking, jobs and providers. Match the source versions, extensions (including vector and pgcrypto), owners and grants using isolated roles. Never pass live data to the synthetic harness. Compare snapshot-consistent counts, archive dates and references, vectors, map, constraints and access. Record elapsed time. The old 57-saying corpus should reproduce faithfully if present. The separate corrected candidate should have 114.
-4. Rehearse [rollback](DEPLOYMENT.md#future-release-checklist) only in isolation. Record how to stop Gospel Lens writes, preserve later changes and return to the exact previous images, configuration, project and original database. Keep incorrect readings unavailable. Use only verified compatible local tools with access to the restored data. Check that the isolated restore can serve as the fallback. Identify any untested steps. Leave the live database and original volume untouched.
+## Stage the cutover
 
-Return one short private report with **PASS**, **FAIL** or **UNVERIFIED** for each check, supporting measurements and the smallest outstanding action. Keep the encrypted backup under owner control. End with **HOLD**. This session never switches traffic.
+1. Check the existing encrypted backup and recovery record. Reuse an existing successful restore test. If untested, verify the existing backup in isolation off-host before the switch. Leave the encrypted backup and `gospellens_pgdata` in place. Record the old app containers to restart and prepare commands to undo the port switch before stopping anything. Set abort thresholds from current headroom and existing operating limits.
+2. Use the [standalone release file](../infrastructure/gospellens114.compose.yml) from the exact GitHub commit requested. Extract it with `git show "$REV:infrastructure/gospellens114.compose.yml"` from the fetched object. If the corrected archive was disposable, recreate it off-host from the verified real embedding export. Transfer only the release file, the verified corrected database archive and the [four prebuilt images](CONTAINERS.md#wsl-candidate-checks) by ID without tags. Verify checksums, available space and loaded IDs. Do not overwrite any tag. No working tree, old dotenv, VPS build, image pull, initial ingest or live-volume copy. Retain the [Debian findings](CONTAINERS.md#outstanding-advisories) in the report. Do not suppress advisories or infer a waiver.
+3. Use a private release directory. Create fresh independent random 32-byte hex values for `GL114_DB_PASSWORD`, `GL114_API_PASSWORD`, `GL114_WORKER_PASSWORD` and `GL114_CLIENT_HASH_KEY` in a mode 0600 file. Set `GL114_EMBEDDING_VERSION` from the verified candidate's `corpus.version`. Use a clean process environment, the verified local Docker socket and an explicit file and project for every Compose command.
+
+```bash
+gospel114() {
+  docker --host=unix:///var/run/docker.sock compose -p gospellens114 \
+    --env-file "$PRIVATE_ENV" -f "$RELEASE_FILE" "$@"
+}
+gospel114 config --quiet
+```
+
+4. Verify the project and volume names are unused. Explicitly create `gospellens114_pgdata` with the local driver and no options. Start only `gospel114 up -d --no-build --pull never db`. Confirm the actual mount. Provision the new database only, using the [tested role and extension setup](../scripts/test_isolation.py) as a reference. Use vector and pgcrypto, a separate builder owner, restricted gospel_api and gospel_worker logins, and no public schema creation or cross-database access. Restore the corrected public schema transactionally with exit-on-error and preserve the grants. Never feed production data to the test harness.
+5. Verify the non-synthetic ready manifest, 4,684 sources, matching real 1,536-dimensional embeddings and map IDs, all 114 Thomas fingerprints and separate runtime privileges. Test API readiness and web locally with one-off candidate containers without published ports, then remove only those probes. No model calls. Keep the existing site serving throughout staging.
+
+## Switch and verify
+
+- Reconfirm resource margins and port ownership. Stop only the recorded old Gospel Lens worker, web and API by ID, allowing in-flight jobs to finish. Leave the old database alone. Run `gospel114 up -d --no-build --pull never --no-deps api web worker`. Never use project-wide teardown, orphan removal, pruning or global reloads.
+- Verify effective limits, mounts, private Postgres and loopback ports. Require healthy containers, local API `/ready` on 8010, the public Gospel Lens page, and exactly 114 distinct Thomas labels at `/api/v1/map?tradition=thomas`. Check nodes 109 (hidden treasure) and 114 in both languages. Confirm disabled providers, zero budgets and an idle worker. Reflect and map search remain unavailable. A missing Daily returns 404 until an edition is published.
+- Watch host and neighbor metrics through recovery. For ambiguity, insufficient capacity or a concrete safety issue before switching, leave the original app serving and report the specific problem. For failure during or after switching, stop only the candidate containers, return the ports to the recorded original app containers against the untouched original database and verify recovery. Preserve both volumes and any later writes. Never restore over the old database. Report the actual live state and any unresolved risk.
+
+## Backup only when requested
+
+For a new backup request, verify a dedicated database, available capacity and a private owner-controlled encryption destination first. Stream one bounded single-database custom-format [pg_dump](https://www.postgresql.org/docs/16/app-pgdump.html) over verified SSH directly into authenticated encryption with pipe failure checking. Keep the ciphertext outside Git. Verify its digest and decrypt into a fresh [isolated restore](https://www.postgresql.org/docs/16/app-pgrestore.html) off-host on encrypted storage with networking, providers and jobs disabled. Match versions, roles, extensions, grants, counts and archive dates. A faithful old backup can contain the 57 damaged sayings. Never use it to populate the corrected database.

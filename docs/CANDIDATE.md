@@ -1,6 +1,6 @@
 # Gospel Lens candidate rehearsal
 
-**Release remains on hold.** The owner chose a separate clean candidate. Actual readership and retention needs are unverified. Keep the original database, archive, IDs and volume intact. No migration, deletion, VPS operation, payment activation or live provider call is part of this procedure.
+**Offline build only.** See the [operations guide](CURSOR_PREFLIGHT.md) for a requested switch. The owner chose a separate clean candidate. Actual readership and retention needs are unverified. Keep the original database, archive, IDs and volume intact. No migration, deletion, VPS operation, payment activation or live provider call is part of this procedure.
 
 ## Inputs
 

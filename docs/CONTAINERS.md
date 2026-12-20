@@ -1,6 +1,6 @@
 # Gospel Lens container checks
 
-**Release remains on hold.** Use only a disposable local environment and a clean, reviewed checkout without secrets. Do not copy a working tree or build on the VPS. The [release checklist](DEPLOYMENT.md#future-release-checklist) requires separate approval, a verified project and volume, exclusive resources, a restorable backup and measured host capacity.
+This page covers local testing and image evidence. Use the [operations guide](CURSOR_PREFLIGHT.md) for inventory or an owner-requested switch. Never copy a working tree or build on the VPS.
 
 ## Configuration tests
 
@@ -10,7 +10,7 @@ From the repository root with Python 3.12 and the Docker Compose v2 plugin, run 
 python -m unittest discover -s tests/infra -v
 ```
 
-The tests cover required image and role inputs, service-specific credentials, proxy-facing loopback ports, private database networking, restart behavior, resource controls and examples of unsafe overrides. Keep the existing project identity and `pgdata` mount. Never restart against this configuration without separately verifying the actual data directory ownership and image compatibility. A database bootstrap account can create a **new disposable** cluster. Changing bootstrap variables will not provision the runtime roles, update existing passwords or certify an existing cluster.
+The tests cover required image and role inputs, service-specific credentials, proxy-facing loopback ports, private database networking, restart behavior, resource controls and examples of unsafe overrides. Keep the original project and its volume intact. The separate [release file](../infrastructure/gospellens114.compose.yml) uses a new project with an explicitly named candidate volume. Never restart against this configuration without separately verifying the actual data directory ownership and image compatibility. A database bootstrap account can create a **new disposable** cluster. Changing bootstrap variables will not provision the runtime roles, update existing passwords or certify an existing cluster.
 
 ## Reproducible builds away from the shared host
 
@@ -45,7 +45,7 @@ For intentional dependency updates, edit the corresponding `.in` files in `apps/
 
 ## WSL candidate checks
 
-The operator reported these local builds of `4ed7a34`. The [checked-in scan](evidence/images.json) and [restore](evidence/restore.json) belong to an earlier build. Keep the existing pin until the replacement has its own matching reports. Never relabel an old report with a new image ID.
+The operator reported these local builds of `4ed7a34` and verified them at `86dc904`. The [standalone switch file](../infrastructure/gospellens114.compose.yml) pins those IDs. The root Compose file, [checked-in scan](evidence/images.json) and [restore](evidence/restore.json) remain paired with their earlier build. Never relabel an old report.
 
 | Service | Reported WSL image ID |
 |---|---|
@@ -54,9 +54,11 @@ The operator reported these local builds of `4ed7a34`. The [checked-in scan](evi
 | Web | `sha256:1a87629f0259075f02bed73c80786fa7553e3c31a2760644df4ffd7e8553503d` |
 | Database | `sha256:559e6a8d3b44c30e778a55b4d7fb23642f94084bed1a1128e77050bcabfb7e56` |
 
-1. Use a disposable clean PR checkout on the WSL workstation. Confirm the local socket, the four full IDs and unchanged image inputs since `4ed7a34`. Stop on a mismatch. Set `DB_IMAGE` to the database ID above and change only this disposable checkout’s `db.image` to match. Do not start Compose.
+The operator reported strict restore of 4,684 texts and vectors including 114 Thomas sayings, no neighbor errors or restarts, and a scan with 3 Critical and 32 High IDs with no listed fixes. The matching reports stay on the workstation. These findings remain open. The steps below reproduce local checks when needed.
+
+1. Use a disposable clean PR checkout on WSL. Confirm the local socket, the four full IDs and unchanged image inputs since `4ed7a34`. Set `DB_IMAGE` to the database ID above and change only this disposable checkout’s `db.image` to match. Do not start Compose.
 2. Run the [strict restore drill](CANDIDATE.md#backup-and-restore-drill) without `--fixture-only`. Require exit 0, two identical verified corpus summaries, and the final `RESTORE_EVIDENCE` line after cleanup. Keep the actual command and the matching corpus summary as `command` and `verified_before_and_after` in the new report.
-3. Separately [scan all four images](#repeat-the-scan) by the full IDs above. Exit 2 still requires security review. Keep the resulting JSON, strict restore report and candidate pin together in the disposable checkout. Run `python -m unittest discover -s tests/infra -v` against them. Report mismatches and unresolved advisories. Do not accept exceptions, deploy or touch the VPS.
+3. Separately [scan all four images](#repeat-the-scan) by the full IDs above. Exit 2 still requires security review. Keep the resulting JSON, strict restore report and candidate pin together in the disposable checkout. Run `python -m unittest discover -s tests/infra -v` against them. Report mismatches and unresolved advisories. The reproduction steps above are local. Use the [operations guide](CURSOR_PREFLIGHT.md) for the separate host task.
 
 ## Image scan
 
@@ -83,7 +85,7 @@ The two Perl Critical IDs [CVE-2026-151128](https://security-tracker.debian.org/
 
 **Exposure review for the [recorded images](evidence/images.json) only.** The [Debian tracker](https://security-tracker.debian.org/tracker/) lists a vulnerable Trixie source package for each of the 35 IDs. Versions and binary contents can differ. The two Perl findings require unsafe input to module loading. The XML finding concerns parsing an internal DTD. A review of the application source found no direct use of Perl module loading or SQL/XML parsing in reader routes. Check PostgreSQL's available functions, extension grants and actual input paths before ruling out indirect use.
 
-A read-only check of the four saved image filesystems confirmed the module and libxml2 were present only in the database image. Of 32 High IDs, 20 occur on all four images and 12 only on the database. All four include the SQLite library, with no `bin/sqlite3` shell found. All four also include `infocmp`, `mount` and `nsenter`. The database includes Kerberos libraries. No `krb5kdc` or `tpm2daemon` executable was found. Non-root users, dropped capabilities, read-only roots and a private database reduce exposure. Repeat these checks on the WSL builds and retain all findings pending review.
+A read-only check of the four saved image filesystems confirmed the module and libxml2 were present only in the database image. Of 32 High IDs, 20 occur on all four images and 12 only on the database. All four include the SQLite library, with no `bin/sqlite3` shell found. All four also include `infocmp`, `mount` and `nsenter`. The database includes Kerberos libraries. No `krb5kdc` or `tpm2daemon` executable was found. Non-root users, dropped capabilities, read-only roots and a private database reduce exposure. The operator reported the same module and library locations for the WSL builds. Retain all findings pending review.
 
 ### Repeat the scan
 

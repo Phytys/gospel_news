@@ -1,14 +1,14 @@
 # Gospel Lens verification
 
-**Hold the release.** These are local results for PR #1. The original database and archive remain in place. There has been no production restore, VPS measurement or deployment. Do not copy the WSL working tree to the server.
+**Local verification history.** For operations, follow the [current request](CURSOR_PREFLIGHT.md). The operator subsequently reported a [strict WSL restore and final scan](CONTAINERS.md#wsl-candidate-checks), working host access and an encrypted backup. Keep the private records on the workstation.
 
 | Question | Reproducible evidence | What remains open |
 |---|---|---|
-| Can we build and restore a corrected corpus? | [Restore report](evidence/restore.json) and [drill](../scripts/test_isolation.py). A fresh PostgreSQL 16 target matched all eight application tables, including 4,684 source, embedding and map records each, 114 Thomas sayings and two test dailies. | Only synthetic history, lexical vectors and a real UMAP fit were exercised. The [one-session preflight](CURSOR_PREFLIGHT.md) still needs to verify recovery of the installed database. |
+| Can we build and restore a corrected corpus? | [Restore report](evidence/restore.json) and [drill](../scripts/test_isolation.py). A fresh PostgreSQL 16 target matched all eight application tables, including 4,684 source, embedding and map records each, 114 Thomas sayings and two test dailies. | Only synthetic history, lexical vectors and a real UMAP fit were exercised. Check the private recovery record separately from the synthetic drill. |
 | Does retrieval find relevant passages in both languages? | [Production-model retrieval results](#provider-attempts-and-recovery) and [E5 ranks](evidence/e5.json) below. | Inspect the Swedish doubt miss and other relevant passages with readers. |
 | Which models write the readings? | The [reported blind comparison](CURSOR_EVALUATION.md) selected Terra for Reflect and Sol for Daily in English and Swedish. All 16 responses validated. | The small sample was reviewed by one agent. Obtain human editorial feedback in both languages. |
-| Are the images ready? | [Grype results by image and package](evidence/images.json). The [updated bases](CONTAINERS.md#base-image-decisions) removed the ten patchable database matches and the web glibc Critical ID. | Review 3 distinct Critical and 32 distinct High advisory IDs. Web High matches rose from 28 to 60. No remaining High or Critical fixes were listed in this scan. Repeat on the final artifacts. |
-| Are other apps protected? | [Fixture observation](evidence/restore.json) and [offline monitoring comparator](HEADROOM.md). | The local Docker engine cannot enforce the requested cgroups. No production capacity, proxy, disk quota or outbound restriction has been verified. |
+| Are the images ready? | [Grype results by image and package](evidence/images.json). The [updated bases](CONTAINERS.md#base-image-decisions) removed the ten patchable database matches and the web glibc Critical ID. | Review 3 distinct Critical and 32 distinct High advisory IDs. Web High matches rose from 28 to 60. No remaining High or Critical fixes were listed in this scan. Compare with the operator’s matching WSL report. |
+| Are other apps protected? | [Fixture observation](evidence/restore.json) and [offline monitoring comparator](HEADROOM.md). | The cloud engine lacked cgroups. The reported strict WSL run passed. Verify current host capacity, proxy, disk quota and outbound controls on the VPS. |
 
 ## Provider attempts and recovery
 

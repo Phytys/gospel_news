@@ -1,15 +1,15 @@
 # Gospel Lens on a shared domain
 
-**Design and local tests only.** Follow the [Cursor task](CURSOR_PROMPT.md) and [release safeguards](DEPLOYMENT.md). No VPS access or changes to DNS, TLS, firewall rules, nginx, Docker or other applications are authorized. Do not use a working-tree deployment script.
+Use the [operations guide](CURSOR_PREFLIGHT.md) for the owner's requested task. The first switch keeps nginx, DNS, TLS, firewall rules and all other applications unchanged.
 
 ## Routing contract
 
-The intended browser origin is one dedicated HTTPS hostname under `resonancehub.app`. Confirm the exact hostname and upstreams independently before any future release. These are repository defaults only.
+Confirm the current Gospel Lens vhost and upstreams before switching. The [standalone release file](../infrastructure/gospellens114.compose.yml) expects `https://gospellens.resonancehub.app`.
 
 | Traffic | Expected destination |
 |---|---|
 | Web pages and assets | Gospel Lens web on `127.0.0.1:3000` |
-| Approved public API routes under `/api/v1/` | Gospel Lens API on `127.0.0.1:8000` by default. The API host port is configurable. |
+| Approved public API routes under `/api/v1/` | Gospel Lens API on `127.0.0.1:8010`, forwarded to container port 8000. |
 | PostgreSQL | Private application network on container port 5432. The candidate publishes no database port. Verify any dependency on the old loopback mapping before cutover. |
 | Admin, schema setup, ingest, map rebuild, internal diagnostics and database traffic | No public route. Keep maintenance outside the HTTP service. |
 

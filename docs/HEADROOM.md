@@ -1,12 +1,12 @@
 # Compare shared-host monitoring offline
 
-**Release remains on hold. No VPS measurements have been taken.** The [comparison script](../scripts/check_headroom.py) reads two local JSON files. It cannot reach a host, query Docker, send traffic or authorize a switch. Exercise it with the [invented unit-test data](../tests/infra/test_headroom.py) now.
+For current host inventory use the [operations guide](CURSOR_PREFLIGHT.md). This optional [comparison script](../scripts/check_headroom.py) reads two local JSON files. It cannot reach a host, query Docker, send traffic or authorize a switch. Exercise it with the [invented unit-test data](../tests/infra/test_headroom.py).
 
 ```bash
 python -m unittest discover -s tests/infra -p 'test_headroom.py' -v
 ```
 
-Later, with separate authorization for monitoring and a reviewed policy, compare an anonymized export from existing monitoring. Keep both files outside Git. Exclude hostnames, addresses, paths, credentials, request details and user data. Never load-test the shared server, probe neighboring apps, or start a candidate to produce a passing report. Absent observations remain an open [release condition](DEPLOYMENT.md#future-release-checklist).
+If the requested operation includes monitoring and comparable data exist, use an anonymized export and a reviewed policy. Keep both files outside Git. Exclude hostnames, addresses, paths, credentials, request details and user data. Never load-test the shared server, probe neighboring apps, or start a candidate to produce a passing report. Report missing observations honestly.
 
 ```bash
 python scripts/check_headroom.py "$POLICY_JSON" "$MONITORING_JSON"

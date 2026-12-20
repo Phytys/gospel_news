@@ -2,11 +2,11 @@
 
 Reflect on everyday choices through passages from the four Gospels and a saying from the noncanonical Gospel of Thomas. Read in English or Swedish. Published sources and AI-assisted notes appear separately.
 
-**Cursor agents** should start with the [implementation prompt](docs/CURSOR_PROMPT.md). The [Gospel Lens handoff](docs/README.md) indexes the product decisions, bilingual samples, model tests and reader support research.
+**For a VPS inventory, backup or switch**, use the [operations instructions](docs/CURSOR_PREFLIGHT.md). For local development, use the [implementation prompt](docs/CURSOR_PROMPT.md). The [handoff](docs/README.md) indexes product decisions and tests.
 
 ## Upgrading an existing installation
 
-> **Release hold for the shared installation.** Build and test a fresh Gospel Lens database locally. Keep the existing database and volume intact. No merge, deployment or VPS access is authorized. See the [pre-launch plan](docs/CURSOR_PROMPT.md).
+> The owner's current request determines the operation. For a requested cutover, use the [standalone release file](infrastructure/gospellens114.compose.yml) with the verified images and a separate corrected database. Keep the original project, database and backup intact. No merge is needed.
 
 The [candidate rehearsal](docs/CANDIDATE.md) builds a **new local database** from pinned Gospel and Thomas editions. Preserve the existing archive and volume. The original ingest, transfer, patch and map replacement commands are disabled. The API and worker never create a schema on startup.
 
@@ -23,7 +23,7 @@ Missing or blank values use each feature’s own default. Existing nonblank sett
 
 ## Checks
 
-Start with the [verification results and commands](docs/VERIFICATION.md). The [model plan](docs/evidence/plan.json), [retrieval rankings](docs/evidence/e5.json), [image scan](docs/evidence/images.json) and [synthetic restore](docs/evidence/restore.json) can be inspected without access to any server. Release remains on hold.
+See the [verification record](docs/VERIFICATION.md), [model plan](docs/evidence/plan.json), [retrieval rankings](docs/evidence/e5.json) and [earlier image inventory](docs/evidence/images.json). Local results alone cannot establish production readiness.
 
 From a clean checkout, use an isolated Python 3.12 environment and Node 24. Install dependencies separately from offline tests. Do not load a developer environment file or real credentials.
 
